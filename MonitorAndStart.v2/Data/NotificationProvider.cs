@@ -1,4 +1,5 @@
 ﻿using RestSharp;
+using System;
 using System.Threading.Tasks;
 
 namespace MonitorAndStart.v2.Data
@@ -22,12 +23,12 @@ namespace MonitorAndStart.v2.Data
 						client = new RestClient(@"https://api.prowlapp.com/publicapi/add");
 						request.AddQueryParameter("apikey", apichannel);
 						request.AddQueryParameter("application", "Monitor and Start");
-						request.AddQueryParameter("description", message);
+						request.AddQueryParameter("description", $"[{Environment.MachineName}] {message}");
 						await client.PostAsync(request);
 						break;
 					case "Ntfy":
 						client = new RestClient(apichannel);
-						request.AddParameter("message", message);
+						request.AddParameter("message", $"[{Environment.MachineName}] {message}");
 						request.AddHeader("X-Title", "Monitor and Start");
 						await client.PostAsync(request);
 						break;

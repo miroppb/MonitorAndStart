@@ -4,14 +4,17 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Monitor & Start — Control</title>
+
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
     <style>
         body {
-            padding-top: 1rem;
-            padding-bottom: 4rem;
+            padding: 1rem 1rem 4rem;
+            background: #0e0f13;
+            color: #eaeaf0;
         }
 
-        /* Masonry-style container */
+        /* masonry */
         .masonry {
             column-gap: 1rem;
         }
@@ -19,224 +22,240 @@
         .masonry-item {
             display: inline-block;
             width: 100%;
-            margin: 0 0 1rem;
+            margin-bottom: 1rem;
             break-inside: avoid;
         }
 
-        /* responsive column counts */
-        @media (max-width: 575.98px) {
+        @media (max-width: 768px) {
             .masonry {
                 column-count: 1;
             }
         }
 
-        @media (min-width: 576px) and (max-width: 991.98px) {
+        @media (min-width: 769px) {
             .masonry {
                 column-count: 2;
             }
         }
 
-        @media (min-width: 992px) {
+        @media (min-width: 1200px) {
             .masonry {
                 column-count: 3;
             }
         }
 
-        .job-row {
-            padding: .45rem .75rem;
-            border-radius: .375rem;
+        /* cards */
+        .card {
+            background: #1a1d26;
+            border: 1px solid #2a2f3a;
+            color: #f1f1f6;
         }
 
-        .logs-box {
-            height: 260px;
-            font-family: monospace;
-            white-space: pre-wrap;
-            overflow: auto;
-            background: #111;
-            color: #ddd;
-            padding: .75rem;
-            border-radius: .5rem;
+        .card.opacity-50 {
+            opacity: .55;
         }
+
+        .card .text-muted {
+            color: #a8adb8 !important;
+        }
+
+        /* job rows */
+        .job-row {
+            background: #232735;
+            padding: .45rem .6rem;
+            border-radius: .4rem;
+        }
+
+            .job-row.disabled {
+                opacity: .45;
+            }
+
+        /* headings */
+        h4, h5 {
+            color: #ffffff;
+        }
+
+        /* buttons tweak */
+        .btn-outline-warning {
+            color: #ffcc66;
+            border-color: #ffcc66;
+        }
+
+            .btn-outline-warning:hover {
+                background: #ffcc66;
+                color: #000;
+            }
     </style>
 </head>
+
 <body>
+
     <div class="container">
-        <div class="d-flex align-items-center mb-3">
-            <h3 class="me-auto">Monitor & Start — Web Control</h3>
-            <button id="refreshBtn" class="btn btn-sm btn-outline-secondary">Refresh</button>
+        <div class="d-flex mb-3 align-items-center">
+            <h4 class="me-auto">Monitor & Start</h4>
+            <button id="refreshBtn" class="btn btn-sm btn-outline-light">Refresh</button>
         </div>
 
-        <!-- masonry container -->
         <div id="workflows" class="masonry"></div>
-
-        <hr class="my-4">
-
-        <div class="mb-2 d-flex justify-content-between align-items-center">
-            <h5 class="mb-0">Logs (optional)</h5>
-            <div>
-                <button id="loadLogsBtn" class="btn btn-sm btn-outline-primary">Load logs</button>
-                <button id="clearLogsBtn" class="btn btn-sm btn-outline-secondary">Clear</button>
-            </div>
-        </div>
-        <div id="logs" class="logs-box">Logs not loaded. Click "Load logs".</div>
-    </div>
-
-    <!-- Toast container -->
-    <div class="position-fixed bottom-0 end-0 p-3" style="z-index:1055;">
-        <div id="toastContainer"></div>
     </div>
 
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script>const api = {
-    workflows: '/api/workflows',
-    runWorkflow: id => `/api/workflows/${id}/run`,
-    runJob: id => `/api/jobs/${id}/run`,
-    logs: '/api/logs'
-  };
 
-  function getProp(obj, ...names) {
-    for (const n of names) {
-      if (obj && Object.prototype.hasOwnProperty.call(obj, n)) return obj[n];
-    }
-    return undefined;
-  }
+    <script>
+        const api = {
+            workflows: '/api/workflows',
+            runWorkflow: id => `/api/workflows/${id}/run`,
+            runJob: id => `/api/jobs/${id}/run`,
+            enableWorkflow: id => `/api/workflows/${id}/enable`,
+            disableWorkflow: id => `/api/workflows/${id}/disable`,
+            enableJob: id => `/api/jobs/${id}/enable`,
+            disableJob: id => `/api/jobs/${id}/disable`
+        };
 
-  async function showToast(message, type = 'primary', autohide = true) {
-    const id = 't' + Date.now();
-    const toastHtml = `
-      <div id="${id}" class="toast align-items-center text-bg-${type} border-0" role="alert" aria-live="assertive" aria-atomic="true">
-        <div class="d-flex">
-          <div class="toast-body">${message}</div>
-          <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
-        </div>
-      </div>`;
-    $('#toastContainer').append(toastHtml);
-    const el = document.getElementById(id);
-    const t = new bootstrap.Toast(el, { autohide, delay: 3000 });
-    t.show();
-    el.addEventListener('hidden.bs.toast', () => el.remove());
-  }
+        function formatDate(value) {
+            if (!value) return '—';
+            const d = new Date(value);
+            if (isNaN(d)) return '—';
+            return d.toLocaleString();
+        }
 
-  async function fetchWorkflows() {
-    try {
-      const res = await fetch(api.workflows, { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      renderWorkflows(data);
-    } catch (err) {
-      $('#workflows').html(`<div class="alert alert-danger">Failed to load workflows: ${err.message}</div>`);
-    }
-  }
 
-  function renderWorkflows(data) {
-    if (!Array.isArray(data) || data.length === 0) {
-      $('#workflows').html('<div class="alert alert-warning">No workflows found.</div>');
-      return;
-    }
+        const esc = s =>
+            String(s ?? '').replace(/[&<>"']/g, m =>
+                ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])
+            );
 
-    const cards = data.map(w => {
-      const wid = getProp(w, 'id', 'Id');
-      const wName = getProp(w, 'name', 'Name') || '(unnamed)';
-      const wEnabled = !!getProp(w, 'enabled', 'Enabled');
+        async function fetchWorkflows() {
+            const res = await fetch(api.workflows, { cache: 'no-store' });
+            const data = await res.json();
+            renderWorkflows(data);
+        }
 
-      const jobs = Array.isArray(getProp(w, 'jobs', 'Jobs')) ? getProp(w, 'jobs', 'Jobs') : [];
-      const jobsHtml = jobs.map(j => {
-        const jid = getProp(j, 'id', 'Id');
-        const jName = getProp(j, 'name', 'Name') || '(unnamed)';
-        const jEnabled = !!getProp(j, 'enabled', 'Enabled');
-        const disabledAttr = jEnabled ? '' : 'disabled';
-        const disabledBadge = jEnabled ? '' : '<span class="badge bg-secondary ms-2">disabled</span>';
-        return `<div class="d-flex job-row bg-light mb-2">
-                  <div class="flex-grow-1">
-                    <strong>${escapeHtml(jName)}</strong>
-                    <div class="text-muted small">ID: ${escapeHtml(jid)} ${disabledBadge}</div>
-                  </div>
-                  <div>
-                    <button class="btn btn-sm btn-success me-1" ${disabledAttr} data-jobrun="${escapeHtml(jid)}">Run</button>
-                  </div>
+        function renderWorkflows(data) {
+            const root = $('#workflows').empty();
+
+            data.forEach(w => {
+                const wfEnabled = !!w.enabled;
+                const jobs = Array.isArray(w.jobs) ? w.jobs : [];
+
+                const jobsHtml = jobs.map(j => {
+                    const jEnabled = !!j.enabled;
+                    return `
+                <div class="job-row d-flex align-items-center mb-2 ${jEnabled ? '' : 'disabled'}">
+                    <div class="flex-grow-1">
+                        <strong>${esc(j.name)}</strong>
+                        ${jEnabled ? '' : '<span class="badge bg-secondary ms-2">disabled</span>'}
+                    </div>
+
+                    <div class="btn-group btn-group-sm">
+                        <button class="btn btn-success"
+                            ${jEnabled && wfEnabled ? '' : 'disabled'}
+                            data-jobrun="${j.id}"
+                            data-jobname="${esc(j.name)}">
+                            Run
+                        </button>
+
+                        <button class="btn btn-outline-warning"
+                            data-jobtoggle="${j.id}"
+                            data-enabled="${jEnabled}"
+                            data-jobname="${esc(j.name)}">
+                            ${jEnabled ? 'Disable' : 'Enable'}
+                        </button>
+                    </div>
                 </div>`;
-      }).join('');
+                }).join('');
 
-      const wfDisabledAttr = wEnabled ? '' : 'disabled';
-      const wfDisabledBadge = wEnabled ? '' : '<span class="badge bg-secondary ms-2">disabled</span>';
+                root.append(`
+            <div class="masonry-item">
+                <div class="card ${wfEnabled ? '' : 'opacity-50'}">
+                    <div class="card-body">
+                        <div class="d-flex mb-2 align-items-center">
+                            <div class="me-auto">
+                                <h5 class="mb-1">${esc(w.name)}</h5>
 
-      // wrap each card as a masonry-item so they tile without vertical gaps
-      return `<div class="masonry-item">
-        <div class="card shadow-sm">
-          <div class="card-body">
-            <div class="d-flex mb-2">
-              <div class="me-auto">
-                <h5 class="card-title mb-0">${escapeHtml(wName)}</h5>
-                <div class="text-muted small">ID: ${escapeHtml(wid)} ${wfDisabledBadge}</div>
-              </div>
-              <div>
-                <button class="btn btn-sm btn-primary" ${wfDisabledAttr} data-workrun="${escapeHtml(wid)}">Run Workflow</button>
-              </div>
+                                    <div class="small text-muted">
+                                        <div>
+                                            <strong>Last run:</strong>
+                                            <span class="text-light">${formatDate(w.lastRun)}</span>
+                                        </div>
+                                        <div>
+                                            <strong>Next run:</strong>
+                                            <span class="text-info">${formatDate(w.nextTimeToRun)}</span>
+                                        </div>
+                                    </div>
+
+                                    ${wfEnabled ? '' : '<span class="badge bg-secondary mt-1">disabled</span>'}
+                            </div>
+
+                            <div class="btn-group btn-group-sm">
+                                <button class="btn btn-primary"
+                                    ${wfEnabled ? '' : 'disabled'}
+                                    data-workrun="${w.id}"
+                                    data-workname="${esc(w.name)}">
+                                    Run
+                                </button>
+
+                                <button class="btn btn-outline-warning"
+                                    data-worktoggle="${w.id}"
+                                    data-enabled="${wfEnabled}"
+                                    data-workname="${esc(w.name)}">
+                                    ${wfEnabled ? 'Disable' : 'Enable'}
+                                </button>
+                            </div>
+                        </div>
+
+                        ${jobsHtml}
+                    </div>
+                </div>
             </div>
-            <div>${jobsHtml}</div>
-          </div>
-        </div>
-      </div>`;
-    }).join('');
+            `);
+            });
+        }
 
-    $('#workflows').html(cards);
-  }
+        /* ---------- POST helper ---------- */
+        async function post(url) {
+            await fetch(url, { method: 'POST' });
+            fetchWorkflows();
+        }
 
-  function escapeHtml(s) {
-    if (s === null || s === undefined) return '';
-    return String(s).replace(/[&<>"']/g, function(m){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m]; });
-  }
+        /* ---------- confirmations ---------- */
 
-  async function postRun(url, successMsg, buttonEl) {
-    try {
-      if (buttonEl) buttonEl.prop('disabled', true);
-      const res = await fetch(url, { method: 'POST' });
-      if (res.ok) {
-        showToast(successMsg, 'success');
-      } else {
-        const text = await res.text().catch(()=>res.statusText);
-        showToast(`Failed: ${res.status} ${text}`, 'danger');
-      }
-    } catch (err) {
-      showToast(`Error: ${err.message}`, 'danger');
-    } finally {
-      if (buttonEl) buttonEl.prop('disabled', false);
-    }
-  }
+        $(document).on('click', '[data-workrun]', e => {
+            const name = e.target.dataset.workname;
+            if (confirm(`Run workflow "${name}"?`))
+                post(api.runWorkflow(e.target.dataset.workrun));
+        });
 
-  $(document).on('click', '[data-workrun]', function() {
-    const $btn = $(this);
-    const id = $btn.attr('data-workrun');
-    if (!id) return;
-    if (!confirm('Run workflow ' + id + '?')) return;
-    postRun(api.runWorkflow(id), 'Workflow run requested', $btn);
-  });
+        $(document).on('click', '[data-jobrun]', e => {
+            const name = e.target.dataset.jobname;
+            if (confirm(`Run job "${name}"?`))
+                post(api.runJob(e.target.dataset.jobrun));
+        });
 
-  $(document).on('click', '[data-jobrun]', function() {
-    const $btn = $(this);
-    const id = $btn.attr('data-jobrun');
-    if (!id) return;
-    if (!confirm('Run job ' + id + '?')) return;
-    postRun(api.runJob(id), 'Job run requested', $btn);
-  });
+        $(document).on('click', '[data-worktoggle]', e => {
+            const id = e.target.dataset.worktoggle;
+            const enabled = e.target.dataset.enabled === 'true';
+            const name = e.target.dataset.workname;
+            if (confirm(`${enabled ? 'Disable' : 'Enable'} workflow "${name}"?`)) {
+                post(enabled ? api.disableWorkflow(id) : api.enableWorkflow(id));
+            }
+        });
 
-  $('#refreshBtn').on('click', fetchWorkflows);
+        $(document).on('click', '[data-jobtoggle]', e => {
+            const id = e.target.dataset.jobtoggle;
+            const enabled = e.target.dataset.enabled === 'true';
+            const name = e.target.dataset.jobname;
+            if (confirm(`${enabled ? 'Disable' : 'Enable'} job "${name}"?`)) {
+                post(enabled ? api.disableJob(id) : api.enableJob(id));
+            }
+        });
 
-  $('#loadLogsBtn').on('click', async () => {
-    try {
-      const res = await fetch(api.logs);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const txt = await res.text();
-      $('#logs').text(txt || '(no logs)');
-    } catch (err) {
-      $('#logs').text('Unable to retrieve logs: ' + err.message);
-    }
-  });
+        $('#refreshBtn').on('click', fetchWorkflows);
 
-  $('#clearLogsBtn').on('click', () => $('#logs').text(''));
+        fetchWorkflows();
+        setInterval(fetchWorkflows, 10000);
+    </script>
 
-  fetchWorkflows();
-  setInterval(fetchWorkflows, 10000);</script>
 </body>
 </html>

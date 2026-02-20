@@ -40,7 +40,11 @@ namespace MonitorAndStart.v2.ViewModel
 
 		private readonly ContextMenu _contextMenu;
 		private Timer? _executionTimer;
-		private Timer? _uploadLogsTimer;
+
+		// Guard running workflows to avoid re-entrancy and stuck IsRunning flags
+		private readonly HashSet<int> _runningWorkflows = new();
+		private readonly object _runningWorkflowsLock = new();
+		private DispatcherTimer? _cleanupTimer;
 
 		// Web server host (keeps host alive while app runs)
 		private WebServerHost? _webServerHost;
@@ -52,18 +56,24 @@ namespace MonitorAndStart.v2.ViewModel
 
 		public Settings? CurrentSettings { get; set; }
 
-		public ObservableCollection<Workflow> Workflows { get; } = new();
+        public ObservableCollection<Workflow> Workflows { get; } = [];
+		public ObservableCollection<Workflow> FilteredWorkflows { get; } = [];
 
-		public static List<Job> AllJobs { get; } = new();
+
+        public static List<Job> AllJobs { get; } = new();
 
 		private Workflow? _SelectedWorkflow;
 
 		public Workflow? SelectedWorkflow
 		{
-			get => _SelectedWorkflow;
+           get => _SelectedWorkflow;
 			set
 			{
+				var previous = _SelectedWorkflow;
 				_SelectedWorkflow = value;
+				// update job subscriptions
+				UnsubscribeFromJobs(previous);
+				SubscribeToJobs(_SelectedWorkflow);
 				if (SelectedWorkflow != null)
 				{
 					Var1Visible = Var2Visible = Var3Visible = Var4Visible = Var5Visible = Var6Visible = Var7Visible = Var8Visible = Visibility.Hidden;
@@ -83,14 +93,83 @@ namespace MonitorAndStart.v2.ViewModel
 							IntervalInMinutes = SelectedWorkflow.IntervalInMinutes / 60 / 24 / 7;
 							break;
 					}
-					RunOnStart = SelectedWorkflow.RunOnStart;
+                    Interval = $"{IntervalInMinutes} {SelectedWorkflow.SelectedInterval}";
+                    RunOnStart = SelectedWorkflow.RunOnStart;
 					StartDate = SelectedWorkflow.LastRun;
 					ShowLastRun = $"Last Run: {SelectedWorkflow.LastRun}";
 					ShowNextRun = $"Next Run: {SelectedWorkflow.NextTimeToRun}";
 				}
 				RaisePropertyChanged();
+				RaisePropertyChanged(nameof(SelectedWorkflowIsBusy));
 			}
 		}
+
+		private readonly List<Job> _subscribedJobs = new();
+		private Workflow? _subscribedWorkflow = null;
+
+		private void SubscribeToJobs(Workflow? wf)
+		{
+			if (wf == null) return;
+			try
+			{
+				foreach (var job in wf.Jobs)
+				{
+					if (job is INotifyPropertyChanged inpc && !_subscribedJobs.Contains(job))
+					{
+						inpc.PropertyChanged += Job_PropertyChanged;
+						_subscribedJobs.Add(job);
+					}
+				}
+
+				// subscribe to workflow property changes so we can update SelectedWorkflowIsBusy
+				if (_subscribedWorkflow != wf)
+				{
+					if (_subscribedWorkflow is INotifyPropertyChanged prevWf)
+						prevWf.PropertyChanged -= Workflow_PropertyChanged;
+					_subscribedWorkflow = wf;
+					if (wf is INotifyPropertyChanged inpwf)
+						inpwf.PropertyChanged += Workflow_PropertyChanged;
+				}
+			}
+			catch { }
+		}
+
+		private void UnsubscribeFromJobs(Workflow? wf)
+		{
+			if (wf == null) return;
+			try
+			{
+				foreach (var job in wf.Jobs)
+				{
+					if (job is INotifyPropertyChanged inpc && _subscribedJobs.Contains(job))
+					{
+						inpc.PropertyChanged -= Job_PropertyChanged;
+						_subscribedJobs.Remove(job);
+					}
+				}
+
+				if (_subscribedWorkflow is INotifyPropertyChanged prevWf)
+				{
+					prevWf.PropertyChanged -= Workflow_PropertyChanged;
+					_subscribedWorkflow = null;
+				}
+			}
+			catch { }
+		}
+
+		private void Job_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+		{
+			if (e.PropertyName == nameof(Job.IsRunning))
+				RaisePropertyChanged(nameof(SelectedWorkflowIsBusy));
+		}
+
+		private void Workflow_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+		{
+			if (e.PropertyName == nameof(Workflow.IsRunning))
+				RaisePropertyChanged(nameof(SelectedWorkflowIsBusy));
+		}
+
+		public bool SelectedWorkflowIsBusy => SelectedWorkflow != null && (SelectedWorkflow.IsRunning || SelectedWorkflow.Jobs.Any(j => j.IsRunning));
 
 		private Job? _SelectedJob;
 
@@ -169,6 +248,11 @@ namespace MonitorAndStart.v2.ViewModel
 						Var2Visible = Var3Visible = Var4Visible = Var5Visible = Var6Visible = Var7Visible = Var8Visible = Visibility.Hidden;
 					}
                 }
+				else
+				{
+					Var1 = Var1Text = Var2 = Var2Text = Var7 = Var3Text = Var4Text = Var5Text = Var6Text = Var7Text = string.Empty;
+					Var1Visible = Var2Visible = Var3Visible = Var4Visible = Var5Visible = Var6Visible = Var7Visible = Visibility.Collapsed;
+				}
 
 				RaisePropertyChanged();
 			}
@@ -213,8 +297,38 @@ namespace MonitorAndStart.v2.ViewModel
 
 			GetSettings();
 			SetupTimer();
-			SetupUploadLogsTimer();
 			SetupUpdateTimer();
+			SetupCleanupTimer();
+		}
+
+		private void SetupCleanupTimer()
+		{
+			_cleanupTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+			_cleanupTimer.Tick += (s, e) => CleanStuckWorkflows();
+			_cleanupTimer.Start();
+		}
+
+		private void CleanStuckWorkflows()
+		{
+			try
+			{
+				foreach (var wf in Workflows)
+				{
+					if (wf.IsRunning && (wf.Jobs == null || wf.Jobs.All(j => !j.IsRunning)))
+					{
+						Libmiroppb.Log($"Cleaning stuck IsRunning for workflow {wf.Name}");
+						wf.IsRunning = false;
+						int key = wf.Id > 0 ? wf.Id : RuntimeHelpers.GetHashCode(wf);
+						lock (_runningWorkflowsLock)
+						{
+							_runningWorkflows.Remove(key);
+						}
+						if (SelectedWorkflow != null && SelectedWorkflow.Id == wf.Id)
+							RaisePropertyChanged(nameof(SelectedWorkflowIsBusy));
+					}
+				}
+			}
+			catch { }
 		}
 
         private void MenuExit_Click(object sender, RoutedEventArgs e)
@@ -301,13 +415,13 @@ namespace MonitorAndStart.v2.ViewModel
 					break;
 				case Enums.Intervals.Hours:
 					SelectedWorkflow.IntervalInMinutes = IntervalInMinutes * 60;
-					break;
+                    break;
 				case Enums.Intervals.Days:
 					SelectedWorkflow.IntervalInMinutes = IntervalInMinutes * 60 * 24;
-					break;
+                    break;
 				case Enums.Intervals.Weeks:
 					SelectedWorkflow.IntervalInMinutes = IntervalInMinutes * 60 * 24 * 7;
-					break;
+                    break;
 			}
 		}
 
@@ -351,19 +465,6 @@ namespace MonitorAndStart.v2.ViewModel
 
 		private void ExecutionTimer_Elapsed(object? sender, ElapsedEventArgs e) => ExecuteTasks(false);
 
-		private void SetupUploadLogsTimer()
-		{
-			int minutes = 30;
-			Libmiroppb.Log($"Setting up uploadLogs timer for every {minutes} minutes");
-			_uploadLogsTimer = new Timer(TimeSpan.FromMinutes(minutes));
-			_uploadLogsTimer.Elapsed += UploadLogsTimer_Elapsed; ;
-			_uploadLogsTimer.Start();
-		}
-
-		private void UploadLogsTimer_Elapsed(object? sender, ElapsedEventArgs e) => UploadLogs(true);
-
-		private async static void UploadLogs(bool deleteAfter) => await Libmiroppb.UploadLogAsync(Secrets.GetConnectionString().ConnectionString, deleteAfter);
-
 		private static void SetupUpdateTimer()
 		{
 			int minutes = 60;
@@ -396,6 +497,8 @@ namespace MonitorAndStart.v2.ViewModel
 			var work_jobs = await TryGetWorkflowsAsync();
 			work_jobs.Item1?.ToList().ForEach(Workflows.Add);
 			work_jobs.Item2?.ToList().ForEach(AllJobs.Add);
+			// Update filtered list after loading workflows
+			UpdateFilteredWorkflows();
 		}
 
 		private async Task<(IEnumerable<Workflow>?, IEnumerable<Job>?)> TryGetWorkflowsAsync()
@@ -444,39 +547,89 @@ namespace MonitorAndStart.v2.ViewModel
 				Libmiroppb.Log("Workflow is disabled");
 				return;
 			}
-            if (!workflow.IsRunning)
+
+			// Guard against concurrent runs using a workflow key (Id when available)
+			int wfKey = workflow.Id > 0 ? workflow.Id : RuntimeHelpers.GetHashCode(workflow);
+
+			lock (_runningWorkflowsLock)
 			{
-                workflow.IsRunning = true;
-                foreach (Job job in workflow.Jobs)
+				if (_runningWorkflows.Contains(wfKey))
 				{
-					await job.ExecuteJob(force);
+					Libmiroppb.Log($"Workflow {workflow.Name} is already running (guard)");
+					return;
+				}
+				_runningWorkflows.Add(wfKey);
+			}
+
+			workflow.IsRunning = true;
+			bool willRetry = false;
+			TimeSpan retryDelay = TimeSpan.FromMinutes(5);
+
+			try
+			{
+				foreach (Job job in workflow.Jobs)
+				{
+					try
+					{
+						job.IsRunning = true;
+						await job.ExecuteJob(force);
+					}
+					finally
+					{
+						job.IsRunning = false;
+					}
+
 					Libmiroppb.Log($"Job {job.Name} completed: {job.CompletedSuccess}");
 				}
+
 				workflow.CompletedSuccess = workflow.Jobs.All(x => x.CompletedSuccess);
 				Libmiroppb.Log($"Workflow {workflow.Name} completed: {workflow.CompletedSuccess}");
+
 				if (CurrentSettings != null && workflow.Notify)
-					await _notificationProvider.SendNotification(
-						CurrentSettings!.NotificationEngine,
-						CurrentSettings.APIChannel,
-						$"{workflow.Name} has finished running. Result: {(workflow.CompletedSuccess ? "Success" : "Failed")}"
-					);
+				{
+					try
+					{
+						await _notificationProvider.SendNotification(
+							CurrentSettings!.NotificationEngine,
+							CurrentSettings.APIChannel,
+							$"{workflow.Name} has finished running. Result: {(workflow.CompletedSuccess ? "Success" : "Failed") }"
+						);
+					}
+					catch (Exception ex)
+					{
+						Libmiroppb.Log($"Notification failed: {ex.Message}");
+					}
+				}
+
 				if (!workflow.CompletedSuccess)
 				{
-					int minutes = 5;
-					Libmiroppb.Log($"Retrying workflow {workflow.Name} in {minutes} minutes");
-					await Task.Delay(TimeSpan.FromMinutes(minutes));
-					Libmiroppb.Log($"{minutes} minutes passed");
-					await ExecuteWorkflowJobsAndUpdateTimes(workflow, force); //don't update time twice
+					willRetry = true;
 				}
 				else
 				{
 					workflow.UpdateTimes();
 					_mainDataProvider.UpdateWorkflow(workflow);
 				}
-				workflow.IsRunning = false;
 			}
-			else
-				Libmiroppb.Log($"Workflow {workflow.Name} is still running...");
+			catch (Exception ex)
+			{
+				Libmiroppb.Log($"Error while executing workflow {workflow.Name}: {ex.Message}");
+			}
+			finally
+			{
+				workflow.IsRunning = false;
+				lock (_runningWorkflowsLock)
+				{
+					_runningWorkflows.Remove(wfKey);
+				}
+			}
+
+			if (willRetry)
+			{
+				Libmiroppb.Log($"Retrying workflow {workflow.Name} in {retryDelay.TotalMinutes} minutes");
+				await Task.Delay(retryDelay);
+				await ExecuteWorkflowJobsAndUpdateTimes(workflow, force);
+			}
 		}
 
 		/// <summary>
@@ -505,7 +658,21 @@ namespace MonitorAndStart.v2.ViewModel
 				Libmiroppb.Log($"RunJobById: job {id} not found");
 				return Task.CompletedTask;
 			}
-			return job.ExecuteJob(true);
+            return RunJobWithIndicator(job);
+		}
+
+		private async Task RunJobWithIndicator(Job job)
+		{
+			try
+			{
+				job.IsRunning = true;
+				await job.ExecuteJob(true);
+			}
+			finally
+			{
+				job.IsRunning = false;
+			}
+			return;
 		}
 
 		private async void ExecuteAddNewJob(object a)
@@ -528,7 +695,9 @@ namespace MonitorAndStart.v2.ViewModel
 				WorkflowWindow WorkWin = new(this);
 				WorkWin._viewmodel.CurrentWorkflow = SelectedWorkflow;
 				WorkWin.ShowDialog();
-				await LoadAsync();
+				Workflow Current = SelectedWorkflow;
+                await LoadAsync();
+				SelectedWorkflow = Workflows.FirstOrDefault(x => x.Id == Current.Id);
 			}
 		}
 
@@ -537,6 +706,35 @@ namespace MonitorAndStart.v2.ViewModel
 			Libmiroppb.Log("Checking update");
 			AutoUpdater.UpdateMode = Mode.ForcedDownload;
 			AutoUpdater.Start(Secrets.UpdateURL);
+		}
+
+		private string _SearchField = string.Empty;
+
+		public string SearchField
+		{
+			get => _SearchField;
+			set
+			{
+               if (_SearchField == value) return;
+				_SearchField = value;
+				UpdateFilteredWorkflows();
+
+				RaisePropertyChanged();
+			}
+		}
+
+		private void UpdateFilteredWorkflows()
+		{
+			FilteredWorkflows.Clear();
+			if (string.IsNullOrWhiteSpace(SearchField))
+			{
+				foreach (var wf in Workflows)
+					FilteredWorkflows.Add(wf);
+				return;
+			}
+			var filtered = Workflows.Where(x => x.Name.Contains(SearchField, StringComparison.OrdinalIgnoreCase));
+			foreach (Workflow wf in filtered)
+				FilteredWorkflows.Add(wf);
 		}
 
 		public static ObservableCollection<string> Intervals => new() { "Weeks", "Days", "Hours", "Minutes" };
@@ -907,6 +1105,18 @@ namespace MonitorAndStart.v2.ViewModel
 			{
 				_IntervalInMinutes = value;
 				UpdateIntervalInMinutes();
+				RaisePropertyChanged();
+			}
+		}
+
+		private string _Interval = string.Empty;
+
+		public string Interval
+		{
+			get => _Interval;
+			set
+			{
+				_Interval = value;
 				RaisePropertyChanged();
 			}
 		}

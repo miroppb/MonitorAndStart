@@ -98,7 +98,7 @@ namespace MonitorAndStart.v2.ViewModel
 				{
 					_mainDataProvider.DeleteJob(SelectedJob, CurrentWorkflow.Id);
                     Jobs.Remove(SelectedJob);
-                    CurrentWorkflow.JobIDs = string.Join(',', Jobs);
+                    CurrentWorkflow.JobIDs = string.Join(',', Jobs.Select(x => x.Id));
 				}
 			}
 		}

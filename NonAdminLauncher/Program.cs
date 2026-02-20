@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using System.IO.Pipes;
+using System.Text;
 using System.Text.Json;
 
 namespace NonAdminLauncher
@@ -38,8 +39,9 @@ namespace NonAdminLauncher
         {
             try
             {
-                using var sr = new StreamReader(server);
-                using var sw = new StreamWriter(server) { AutoFlush = true };
+                // Explicit UTF-8 without BOM; align NewLine framing with client
+                using var sr = new StreamReader(server, new UTF8Encoding(false), detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: true);
+                using var sw = new StreamWriter(server, new UTF8Encoding(false), bufferSize: 4096, leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
 
                 // Read the launch request
                 string? json = await sr.ReadLineAsync();
@@ -48,13 +50,16 @@ namespace NonAdminLauncher
                 var cmd = JsonSerializer.Deserialize<LaunchRequest>(json);
                 if (cmd == null) return;
 
-                var psi = new ProcessStartInfo(cmd.Executable, cmd.Arguments)
+                //Prepare PSI
+                var psi = new ProcessStartInfo(cmd.Executable, cmd.Arguments ?? "")
                 {
-                    WorkingDirectory = cmd.WorkingDirectory,
+                    WorkingDirectory = !string.IsNullOrWhiteSpace(cmd.WorkingDirectory) ? cmd.WorkingDirectory : Environment.CurrentDirectory,
                     UseShellExecute = false,
                     CreateNoWindow = cmd.Hidden,
                     RedirectStandardOutput = true,
-                    RedirectStandardError = true
+                    RedirectStandardError = true,
+                    StandardOutputEncoding = Encoding.UTF8,
+                    StandardErrorEncoding = Encoding.UTF8
                 };
 
                 using var process = Process.Start(psi);
@@ -67,6 +72,13 @@ namespace NonAdminLauncher
                     }));
                     return;
                 }
+
+                // Send ACK immediately so client can start reading
+                await sw.WriteLineAsync(JsonSerializer.Serialize(new StreamMessage
+                {
+                    Type = "meta",
+                    Text = $"ack:pid={process.Id}"
+                }));
 
                 // Stream stdout
                 var stdoutTask = Task.Run(async () =>

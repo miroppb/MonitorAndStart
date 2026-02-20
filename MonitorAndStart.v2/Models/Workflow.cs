@@ -3,13 +3,21 @@ using MonitorAndStart.v2.Data;
 using MonitorAndStart.v2.Enums;
 using System;
 using System.Collections.Generic;
-using System.Windows.Documents;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
 
 namespace MonitorAndStart.v2.Models
 {
 	[Table("workflows")]
-	public class Workflow
+	public class Workflow : INotifyPropertyChanged
 	{
+		public event PropertyChangedEventHandler? PropertyChanged;
+
+		protected void RaisePropertyChanged([CallerMemberName] string? name = null)
+		{
+			PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+		}
+
 		[Key]
 		public int Id { get; set; } = -1;
 		public string PcName { get; set; } = string.Empty;
@@ -35,11 +43,25 @@ namespace MonitorAndStart.v2.Models
 					MainDataProvider mainDataProvider = new();
 					mainDataProvider.UpdateWorkflow(this);
 				}
+				RaisePropertyChanged();
 			}
 		}
 		public static bool Loading = false;
 		public bool CompletedSuccess = false;
-		public bool IsRunning = false;
+
+		private bool _isRunning = false;
+       [Computed]
+		public bool IsRunning
+		{
+			get => _isRunning;
+			set
+			{
+				if (_isRunning == value) return;
+				_isRunning = value;
+				RaisePropertyChanged();
+			}
+		}
+
 		public void UpdateTimes()
 		{
 			LastRun = DateTime.Now;

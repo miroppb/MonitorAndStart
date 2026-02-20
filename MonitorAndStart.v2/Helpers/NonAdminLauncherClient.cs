@@ -3,6 +3,7 @@ using System.IO;
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace MonitorAndStart.v2.Helpers
@@ -16,14 +17,16 @@ namespace MonitorAndStart.v2.Helpers
             string args,
             string workingDir,
             bool hidden = false,
-            Action<string>? logCallback = null)
+            Action<string>? logCallback = null,
+            CancellationToken cancellationToken = default)
         {
             using var client = new NamedPipeClientStream(
                 ".", PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-            await client.ConnectAsync(2000);
+            await client.ConnectAsync(2000, cancellationToken);
 
-            using var sr = new StreamReader(client, Encoding.UTF8, false, 4096, leaveOpen: true);
-            using var sw = new StreamWriter(client, Encoding.UTF8, 4096, leaveOpen: true) { AutoFlush = true };
+            // Ensure UTF-8 and leave stream open because both reader & writer share the pipe
+            using var sr = new StreamReader(client, new UTF8Encoding(false), detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: true);
+            using var sw = new StreamWriter(client, new UTF8Encoding(false), bufferSize: 4096, leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
 
             // Send launch request
             var request = new
@@ -36,9 +39,26 @@ namespace MonitorAndStart.v2.Helpers
             string json = JsonSerializer.Serialize(request);
             await sw.WriteLineAsync(json);
 
-            // Optional: read initial acknowledgment (if you implement one in the helper)
-            string? ack = await sr.ReadLineAsync();
-            if (ack == null) return false;
+            // Wait for ACK (server must send one)
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(5)); // avoid hanging forever on a bad server
+
+            string? ack;
+            try
+            {
+                ack = await sr.ReadLineAsync(cts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                // No ACK received within timeout
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(ack))
+                return false;
+
+            // (Optional) You can parse the ACK if you want to extract PID or status
+            // var ackMsg = JsonSerializer.Deserialize<StreamMessage>(ack);
 
             // Track exit code
             int exitCode = -1;

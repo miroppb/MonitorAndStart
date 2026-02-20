@@ -22,7 +22,8 @@ namespace MonitorAndStart.v2
 		public MainWindow()
 		{
 			InitializeComponent();
-			Libmiroppb.Log($"Welcome to Monitor and Start 2. v{Assembly.GetEntryAssembly()!.GetName().Version}");
+			Libmiroppb.ConfigureLogger(Secrets.LogHostName, Secrets.LogPort, "MonitorAndStart2", Assembly.GetEntryAssembly()!.GetName().Version?.ToString());
+            Libmiroppb.Log($"Welcome to Monitor and Start 2. v{Assembly.GetEntryAssembly()!.GetName().Version}");
 			Title = $"Monitor and Start 2 v.{Assembly.GetEntryAssembly()!.GetName().Version}";
 			bool ShowTbi = true;
 			if (Environment.GetCommandLineArgs().Length > 1)
@@ -57,28 +58,7 @@ namespace MonitorAndStart.v2
 
 		private void TxtVar1_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
 		{
-			//if (_viewModel.SelectedJob is File | _viewModel.SelectedJob is Script)
-			//{
-			//	OpenFileDialog ofd = new()
-			//	{
-			//		Filter = "Application File|*.exe|Batch File|*.bat"
-			//	};
-			//	if (ofd.ShowDialog() == true)
-			//	{
-			//		_viewModel.Var1 = ofd.FileName;
-			//	}
-			//}
-			//else if (_viewModel.SelectedJob is Stuck)
-			//{
-			//	OpenFileDialog ofd = new()
-			//	{
-			//		Filter = "Any File|*.*"
-			//	};
-			//	if (ofd.ShowDialog() == true)
-			//	{
-			//		_viewModel.Var1 = ofd.FileName;
-			//	}
-			//}
+			// existing file picker logic intentionally left commented for now
 		}
 
 		private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -163,5 +143,86 @@ namespace MonitorAndStart.v2
 				isHandled = true;
 			}
 		}
-	}
+
+        // New: run buttons on UI call these to trigger appropriate VM methods
+        private void WorkflowRunButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (DataContext is MainViewModel vm && vm.SelectedWorkflow != null)
+                {
+                    _ = vm.RunWorkflowById(vm.SelectedWorkflow.Id);
+                }
+            }
+            catch (Exception ex)
+            {
+                Libmiroppb.Log($"WorkflowRunButton_Click error: {ex.Message}");
+            }
+        }
+
+        private void JobRunButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (sender is Button btn && btn.DataContext is Job job)
+                {
+                    if (DataContext is MainViewModel vm)
+                    {
+                        _ = vm.RunJobById(job.Id);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Libmiroppb.Log($"JobRunButton_Click error: {ex.Message}");
+            }
+        }
+
+        // Allow mouse wheel scrolling when pointer is over the listbox items
+        private void WorkflowListBox_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (sender is ListBox lb)
+            {
+                var sv = FindVisualChild<ScrollViewer>(lb);
+                if (sv != null)
+                {
+                    sv.ScrollToVerticalOffset(sv.VerticalOffset - e.Delta / 3.0);
+                    e.Handled = true;
+                }
+            }
+        }
+
+        private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
+        {
+            if (parent == null) return null;
+            int count = VisualTreeHelper.GetChildrenCount(parent);
+            for (int i = 0; i < count; i++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, i);
+                if (child is T t) return t;
+                var result = FindVisualChild<T>(child);
+                if (result != null) return result;
+            }
+            return null;
+        }
+
+        private void ClearSearch_Click(object sender, RoutedEventArgs e)
+        {
+			if (_viewModel != null)
+				_viewModel.SearchField = string.Empty;
+            TxtSearch.Focus();
+        }
+
+        private void SearchField_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape)
+            {
+                if (_viewModel != null)
+                    _viewModel.SearchField = string.Empty;
+                TxtSearch.Focus();
+                e.Handled = true; // prevent bubbling
+            }
+
+        }
+    }
 }

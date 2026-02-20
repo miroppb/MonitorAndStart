@@ -5,59 +5,188 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:MonitorAndStart.v2" xmlns:xctk="http://schemas.xceed.com/wpf/xaml/toolkit"
         mc:Ignorable="d"
-        Title="Workflow" Height="450" Width="800" WindowStartupLocation="CenterOwner">
+        Title="Workflow" Height="500" Width="900" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBackground}" Foreground="{DynamicResource ForegroundBrush}">
+
+    <Window.Resources>
+        <SolidColorBrush x:Key="WindowBackground" Color="#FF1E1E1E" />
+        <SolidColorBrush x:Key="CardBrush" Color="#FF232325" />
+        <SolidColorBrush x:Key="AccentBrush" Color="#FF0000" />
+        <SolidColorBrush x:Key="AccentHoverBrush" Color="#FFCC0000" />
+        <SolidColorBrush x:Key="AccentPressedBrush" Color="#FF990000" />
+        <SolidColorBrush x:Key="MutedText" Color="#FFB4B4B4" />
+        <SolidColorBrush x:Key="ForegroundBrush" Color="#FFFFFFFF" />
+
+        <Style TargetType="Button" x:Key="PrimaryButton">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Padding" Value="8,6" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Margin" Value="4,0" />
+            <Setter Property="MinWidth" Value="72" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="6" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,4" RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource AccentHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource AccentPressedBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource ForegroundBrush}" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="#FF3A3A3A" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Margin" Value="4,0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="8,2" RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FF2A2D32" />
+                                <Setter TargetName="bd" Property="BorderBrush" Value="#FF4A4A4A" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FF1F1F1F" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ListViewItem template to ensure selection/hover visuals match dark theme -->
+        <Style x:Key="WorkflowListViewItemStyle" TargetType="ListViewItem">
+            <Setter Property="Foreground" Value="{StaticResource ForegroundBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="4" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListViewItem">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
+                            <ContentPresenter ContentSource="Content" ContentTemplate="{TemplateBinding ContentTemplate}" HorizontalAlignment="Stretch" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#FF2A2D32" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentBrush}" />
+                                <Setter Property="Foreground" Value="#FFFFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- TextBox style for dark theme -->
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="#FF2A2D32" />
+            <Setter Property="Foreground" Value="{StaticResource ForegroundBrush}" />
+            <Setter Property="BorderBrush" Value="#FF3A3A3A" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="4" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="CaretBrush" Value="{StaticResource ForegroundBrush}" />
+        </Style>
+
+        <!-- CheckBox style: keep system look but ensure proper foreground and hit area -->
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{StaticResource ForegroundBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="2" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
+    </Window.Resources>
+
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition />
-            <ColumnDefinition Width="100" />
+            <ColumnDefinition Width="140" />
         </Grid.ColumnDefinitions>
 
-        <Grid>
+        <!-- Main column -->
+        <Grid Grid.Column="0" >
             <Grid.RowDefinitions>
                 <RowDefinition Height="50" />
-                <RowDefinition Height="285" />
-                <RowDefinition />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <Grid>
+            <Grid Grid.Row="0" Margin="8">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition />
-                    <ColumnDefinition />
-                    <ColumnDefinition />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-
                 <TextBlock Text="Name:" HorizontalAlignment="Right" VerticalAlignment="Center" Grid.Column="0" />
-                <TextBox x:Name="TxtName" Text="{Binding CurrentWorkflow.Name, Mode=TwoWay}" Margin="10" Grid.Column="1" VerticalContentAlignment="Center" />
+                <TextBox x:Name="TxtName" Text="{Binding CurrentWorkflow.Name, Mode=TwoWay}" Margin="10,0,0,0" Grid.Column="1" VerticalContentAlignment="Center" />
             </Grid>
 
-            <ListView x:Name="LstItems" Margin="20,30,20,0" ItemsSource="{Binding Jobs}" SelectedItem="{Binding SelectedJob, Mode=TwoWay}" MouseDoubleClick="LstItems_MouseDoubleClick" Grid.Row="1">
+            <ListView x:Name="LstItems" Margin="12" ItemsSource="{Binding Jobs}" SelectedItem="{Binding SelectedJob, Mode=TwoWay}"
+                      MouseDoubleClick="LstItems_MouseDoubleClick" Grid.Row="1" ItemContainerStyle="{StaticResource WorkflowListViewItemStyle}"
+                      Background="{StaticResource CardBrush}">
                 <ListView.ItemTemplate>
                     <DataTemplate>
-                        <Grid>
+                        <Grid Margin="0,6">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition />
-                                <ColumnDefinition />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-
-                            <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="14" />
-
-                            <TextBlock Text="{Binding ToString}" Grid.Column="1" Margin="20,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="0" Text="{Binding Name}" FontWeight="Bold" FontSize="16" VerticalAlignment="Center" Margin="6,0,12,0" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding ToString}"
+                                       Margin="0"
+                                       VerticalAlignment="Center"
+                                       HorizontalAlignment="Left"
+                                       FontSize="12"
+                                       Foreground="{StaticResource MutedText}"
+                                       TextWrapping="Wrap"
+                                       LineStackingStrategy="BlockLineHeight"
+                                       LineHeight="18"
+                                       MaxHeight="36"
+                                       ToolTip="{Binding ToString}" />
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
 
-            <Grid Grid.Row="2">
+            <Grid Grid.Row="2" Margin="12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition />
                     <ColumnDefinition />
                     <ColumnDefinition />
                     <ColumnDefinition />
                 </Grid.ColumnDefinitions>
-
                 <Grid.RowDefinitions>
-                    <RowDefinition />
-                    <RowDefinition />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <TextBlock Text="Run on Start" Grid.Row="0" HorizontalAlignment="Right" VerticalAlignment="Center"/>
@@ -66,31 +195,21 @@
                 <CheckBox IsChecked="{Binding Notify, Mode=TwoWay}" Grid.Column="2" VerticalAlignment="Center" Margin="85,0,0,0" />
 
                 <TextBlock Text="Interval" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                <TextBox x:Name="Interval" Grid.Column="1" Grid.Row="1" Text="{Binding Interval}" Width="25" HorizontalAlignment="Left" Margin="5" VerticalContentAlignment="Center"/>
-                <ComboBox Grid.Column="1" Grid.Row="1" Margin="40,7,17,7" ItemsSource="{Binding Intervals}" SelectedIndex="{Binding SelectedInterval}"/>
+                <TextBox x:Name="Interval" Grid.Column="1" Grid.Row="1" Text="{Binding Interval}" Width="40" HorizontalAlignment="Left" Margin="5" VerticalContentAlignment="Center"/>
+                <ComboBox Grid.Column="1" Grid.Row="1" Margin="50,7,17,7" ItemsSource="{Binding Intervals}" SelectedIndex="{Binding SelectedInterval}"/>
 
                 <TextBlock Text="Starting From:" Grid.Column="2" Grid.Row="1" VerticalAlignment="Center" />
                 <xctk:DateTimePicker HorizontalAlignment="Left" Name="DateTimePicker1" Width="235" VerticalAlignment="Center" Margin="85,0,0,0" Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2" Value="{Binding StartDate, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
             </Grid>
         </Grid>
 
-        <Grid Grid.Column="1">
-            <Grid.RowDefinitions>
-                <RowDefinition />
-                <RowDefinition />
-                <RowDefinition />
-                <RowDefinition />
-                <RowDefinition />
-                <RowDefinition />
-            </Grid.RowDefinitions>
-
-            <Button x:Name="BtnAdd" Content="Add" Margin="10,45,10,5" Command="{Binding AddCommand}"></Button>
-            <Button x:Name="BtnRemove" Content="Remove" Margin="10,5,10,45" Grid.Row="1" Command="{Binding RemoveCommand}"></Button>
-
-            <Button x:Name="BtnUp" Content="Up" Margin="10,10,10,40" Grid.Row="2" Command="{Binding UpCommand}"></Button>
-            <Button x:Name="BtnDown" Content="Down" Margin="10,45,10,5" Grid.Row="2" Command="{Binding DownCommand}"></Button>
-
-            <Button x:Name="BtnClose" Content="Close" Margin="10,25,10,25" Grid.Row="4" Command="{Binding CloseCommand}"></Button>
-        </Grid>
+        <!-- Side column: actions -->
+        <StackPanel Grid.Column="1" Margin="8" VerticalAlignment="Top">
+            <Button x:Name="BtnAdd" Content="Add" Margin="0,8" Command="{Binding AddCommand}" Style="{StaticResource PrimaryButton}" />
+            <Button x:Name="BtnRemove" Content="Remove" Margin="0,8" Command="{Binding RemoveCommand}" />
+            <Button x:Name="BtnUp" Content="Up" Margin="0,8" Command="{Binding UpCommand}" />
+            <Button x:Name="BtnDown" Content="Down" Margin="0,8" Command="{Binding DownCommand}" />
+            <Button x:Name="BtnClose" Content="Close" Margin="0,8" Command="{Binding CloseCommand}" />
+        </StackPanel>
     </Grid>
 </Window>

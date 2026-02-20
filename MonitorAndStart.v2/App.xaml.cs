@@ -1,7 +1,6 @@
 ﻿using MonitorAndStart.v2.Helpers;
 using System;
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -42,8 +41,10 @@ namespace MonitorAndStart.v2
             if (!window.StartupConfirmed)
             {
                 // Relaunch ourselves
+#if !DEBUG
                 RestartSelf();
                 Shutdown();
+#endif
                 return;
             }
 

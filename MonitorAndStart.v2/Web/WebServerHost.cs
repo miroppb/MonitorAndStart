@@ -30,7 +30,7 @@ namespace MonitorAndStart.v2.Web
             var builder = Host.CreateDefaultBuilder()
                 .ConfigureWebHostDefaults(webBuilder =>
                 {
-                    webBuilder.UseUrls($"http://*:{port}");
+                    webBuilder.UseUrls($"http://localhost:{port}");
                     webBuilder.ConfigureServices(services =>
                     {
                         services.AddRouting();
@@ -120,8 +120,19 @@ namespace MonitorAndStart.v2.Web
                                     w.Id,
                                     w.Name,
                                     w.Enabled,
-                                    Jobs = w.Jobs.Select(j => new { j.Id, j.Name, j.Enabled })
+                                    w.LastRun,
+                                    w.NextTimeToRun,
+                                    Jobs = (w.Jobs ?? Enumerable.Empty<Job>())
+                                        .Select(j => new
+                                        {
+                                            j.Id,
+                                            j.Name,
+                                            j.Enabled
+                                        })
+                                        .ToList()
+
                                 });
+
                                 context.Response.ContentType = "application/json";
                                 await context.Response.WriteAsJsonAsync(dto);
                             });
@@ -153,6 +164,81 @@ namespace MonitorAndStart.v2.Web
 
                                 _ = vm.RunJobById(id);
                                 context.Response.StatusCode = 202;
+                                await context.Response.WriteAsync("Accepted");
+                            });
+
+                            endpoints.MapPost("/api/workflows/{id}/enable", async context =>
+                            {
+                                if (!int.TryParse((string?)context.Request.RouteValues["id"], out var id))
+                                {
+                                    context.Response.StatusCode = 400;
+                                    await context.Response.WriteAsync("Invalid id");
+                                    return;
+                                }
+
+                                var wf = vm.Workflows.FirstOrDefault(w => w.Id == id);
+                                if (wf == null) {
+                                    context.Response.StatusCode = 404; return;
+                                }
+
+                                wf.Enabled = true;
+                                await context.Response.WriteAsync("Accepted");
+                            });
+
+                            endpoints.MapPost("/api/workflows/{id}/disable", async context =>
+                            {
+                                if (!int.TryParse((string?)context.Request.RouteValues["id"], out var id))
+                                {
+                                    context.Response.StatusCode = 400;
+                                    await context.Response.WriteAsync("Invalid id");
+                                    return;
+                                }
+
+                                var wf = vm.Workflows.FirstOrDefault(w => w.Id == id);
+                                if (wf == null)
+                                {
+                                    context.Response.StatusCode = 404; return;
+                                }
+
+                                wf.Enabled = false;
+                                await context.Response.WriteAsync("Accepted");
+                            });
+
+                            endpoints.MapPost("/api/jobs/{id}/enable", async context =>
+                            {
+                                if (!int.TryParse((string?)context.Request.RouteValues["id"], out var id))
+                                {
+                                    context.Response.StatusCode = 400;
+                                    await context.Response.WriteAsync("Invalid id");
+                                    return;
+                                }
+
+                                var job = vm.Workflows.SelectMany(w => w.Jobs).FirstOrDefault(j => j.Id == id);
+                                if (job == null)
+                                {
+                                    context.Response.StatusCode = 404; return;
+                                }
+
+                                job.Enabled = true;
+                                await context.Response.WriteAsync("Accepted");
+                            });
+
+                            endpoints.MapPost("/api/jobs/{id}/disable", async context =>
+                            {
+                                if (!int.TryParse((string?)context.Request.RouteValues["id"], out var id))
+                                {
+                                    context.Response.StatusCode = 400;
+                                    await context.Response.WriteAsync("Invalid id");
+                                    return;
+                                }
+
+                                var job = vm.Workflows.SelectMany(w => w.Jobs).FirstOrDefault(j => j.Id == id);
+                                if (job == null)
+                                {
+                                    context.Response.StatusCode = 404; return;
+                                }
+
+                                job.Enabled = false;
                                 await context.Response.WriteAsync("Accepted");
                             });
 
