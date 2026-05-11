@@ -10,10 +10,11 @@ namespace MonitorAndStart.v2
 	{
 		public WorkflowViewModel _viewmodel;
 
-		public WorkflowWindow(MainViewModel vm)
+		public WorkflowWindow()
 		{
 			InitializeComponent();
-			_viewmodel = new WorkflowViewModel(vm);
+			Owner = MainViewModel.MainWindow;
+			_viewmodel = new WorkflowViewModel(this);
 			DataContext = _viewmodel;
 			_viewmodel.ClosingRequest += (sender, e) => Close();
 		}

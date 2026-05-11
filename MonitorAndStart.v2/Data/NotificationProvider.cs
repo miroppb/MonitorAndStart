@@ -28,7 +28,7 @@ namespace MonitorAndStart.v2.Data
 						break;
 					case "Ntfy":
 						client = new RestClient(apichannel);
-						request.AddParameter("message", $"[{Environment.MachineName}] {message}");
+						request.AddBody($"[{Environment.MachineName}] {message}");
 						request.AddHeader("X-Title", "Monitor and Start");
 						await client.PostAsync(request);
 						break;

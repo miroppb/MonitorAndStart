@@ -161,6 +161,7 @@
                     <Button Style="{StaticResource PrimaryButton}" Command="{Binding AddNewJob}" ToolTip="Add job">Add</Button>
                     <Button Command="{Binding DeleteJob}" Margin="4,0" ToolTip="Delete job">Delete</Button>
                     <Button Command="{Binding ShowSettingsWindow}" Margin="6,0" ToolTip="Settings">Settings</Button>
+                    <Button Command="{Binding SendNotification}" Margin="6,0" ToolTip="Send Notification">Send Notification</Button>
                 </StackPanel>
             </Grid>
         </Border>
@@ -391,6 +392,17 @@
                         <Button Content="Run Job" Command="{Binding RunJob}" Margin="6,0" />
                         <Button Content="Save" Command="{Binding SaveJob}" Margin="6,0" />
                     </StackPanel>
+                    <!-- Script output preview: visible when a Script job is selected -->
+                    <Border Margin="0,8,0,0" Background="#FF151515" CornerRadius="6" Padding="6" Visibility="{Binding ShowScriptOutput, FallbackValue=Collapsed}" x:Name="ScriptOutputBorder">
+                        <StackPanel>
+                            <TextBlock Text="Last script output" Foreground="White" FontWeight="SemiBold" Margin="0,0,0,6" />
+                            <ScrollViewer Height="160" VerticalScrollBarVisibility="Auto">
+                                <TextBox x:Name="ScriptOutputTextBox" TextWrapping="Wrap" IsReadOnly="True" Background="#FF151515"
+                                         Foreground="#FFDDDDDD" BorderThickness="0" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                                         Text="{Binding ScriptOutput}"/>
+                            </ScrollViewer>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </Border>
         </Grid>

@@ -20,7 +20,7 @@ namespace MonitorAndStart.v2.ViewModel
 		public DelegateCommand UpCommand { get; }
 		public DelegateCommand DownCommand { get; }
 		public DelegateCommand CloseCommand { get; }
-		private readonly MainViewModel _vm;
+		public static WorkflowWindow WorkflowWindow;
 
 		public bool Editing = false;
 
@@ -32,14 +32,14 @@ namespace MonitorAndStart.v2.ViewModel
 			PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 		}
 
-		public WorkflowViewModel(MainViewModel vm)
+		public WorkflowViewModel(WorkflowWindow window)
 		{
+			WorkflowWindow = window;
 			AddCommand = new DelegateCommand(ExecuteAddJob, () => true);
 			RemoveCommand = new DelegateCommand(ExecuteRemoveJob, () => SelectedJob != null);
 			UpCommand = new DelegateCommand(ExecuteUp, () => SelectedJob != null && Jobs.IndexOf(SelectedJob) > 0);
 			DownCommand = new DelegateCommand(ExecuteDown, () => SelectedJob != null && Jobs.IndexOf(SelectedJob) < Jobs.Count - 1);
 			CloseCommand = new DelegateCommand(ExecuteClose, () => true);
-			_vm = vm;
 			_mainDataProvider = new MainDataProvider();
 		}
 
@@ -112,7 +112,7 @@ namespace MonitorAndStart.v2.ViewModel
 				{
 					Jobs.Move(index, index - 1);
 					CurrentWorkflow.Jobs.MoveUp(SelectedJob);
-					CurrentWorkflow.JobIDs = string.Join(',', Jobs);
+                    CurrentWorkflow.JobIDs = string.Join(',', Jobs.Select(x => x.Id));
                 }
 				_mainDataProvider.UpdateWorkflow(CurrentWorkflow);
 			}
@@ -123,11 +123,11 @@ namespace MonitorAndStart.v2.ViewModel
             if (SelectedJob != null)
             {
                 var index = Jobs.IndexOf(SelectedJob);
-                if (index < CurrentWorkflow.Jobs.Count)
+                if (index < Jobs.Count - 1)
                 {
                     Jobs.Move(index, index + 1);
                     CurrentWorkflow.Jobs.MoveDown(SelectedJob);
-                    CurrentWorkflow.JobIDs = string.Join(',', Jobs);
+                    CurrentWorkflow.JobIDs = string.Join(',', Jobs.Select(x => x.Id));
                 }
                 _mainDataProvider.UpdateWorkflow(CurrentWorkflow);
             }
@@ -188,8 +188,20 @@ namespace MonitorAndStart.v2.ViewModel
 				MainViewModel.AllJobs.Clear();
 				MainViewModel.AllJobs.AddRange(temp!);
 
+				// Rebuild the workflow job list preserving the order defined in CurrentWorkflow.JobIDs
 				CurrentWorkflow.Jobs.Clear();
-				CurrentWorkflow.Jobs.AddRange(temp!.Where(x => CurrentWorkflow.JobIDs.Split(',').Select(int.Parse).Contains(x.Id)));
+				var idList = CurrentWorkflow.JobIDs?
+					.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+					.Select(s => int.TryParse(s, out var id) ? id : -1)
+					.Where(i => i > -1)
+					.ToList() ?? new List<int>();
+
+				foreach (var id in idList)
+				{
+					var job = temp!.FirstOrDefault(x => x.Id == id);
+					if (job != null)
+						CurrentWorkflow.Jobs.Add(job);
+				}
 
 				LoadWorkflow();
 			}

@@ -29,7 +29,7 @@ namespace MonitorAndStart.v2
         }
         public override int TypeOfJob => 3;
 
-        public static List<string> Vars => new() { "Filename", "Parameters", "Run as Admin", "Run Hidden", "Run Once" };
+        public static List<string> Vars => ["Filename", "Parameters", "Run as Admin", "Run Hidden", "Run Once"];
 
         public override async Task ExecuteJob(bool force)
         {
@@ -61,12 +61,14 @@ namespace MonitorAndStart.v2
 
                             using Process p = Process.Start(psi)!;
                             Libmiroppb.Log($"'{psi.FileName}' started as admin with arguments '{psi.Arguments}'");
+                            try { ScriptOutputStore.AddLine(Id, $"'{psi.FileName}' started as admin with arguments '{psi.Arguments}'"); } catch { }
                             await Task.Run(() => p.WaitForExit()); // async wait
                             CompletedSuccess = true;
                         }
                         catch (Exception ex)
                         {
                             Libmiroppb.Log($"Admin launch failed: {ex.Message}");
+                            try { ScriptOutputStore.AddLine(Id, $"Admin launch failed: {ex.Message}"); } catch { }
                             CompletedSuccess = false;
                         }
                     }
@@ -80,15 +82,22 @@ namespace MonitorAndStart.v2
                                 parameters,
                                 Path.GetDirectoryName(filename)!,
                                 runHidden,
-                                line => Libmiroppb.Log(line) // log callback
+                                line =>
+                                {
+                                    // Log to central logger and store recent script output in memory for UI
+                                    Libmiroppb.Log(line);
+                                    try { ScriptOutputStore.AddLine(Id, line); } catch { }
+                                }
                             );
 
                             CompletedSuccess = success;
                             Libmiroppb.Log($"'{filename}' finished with success={success}");
+                            try { ScriptOutputStore.AddLine(Id, $"'{filename}' finished with success={success}"); } catch { }
                         }
                         catch (Exception ex)
                         {
                             Libmiroppb.Log($"Non-admin launch failed for '{filename}'. Message: {ex.Message}");
+                            try { ScriptOutputStore.AddLine(Id, $"Non-admin launch failed for '{filename}'. Message: {ex.Message}"); } catch { }
                             CompletedSuccess = false;
                         }
                     }
@@ -96,6 +105,7 @@ namespace MonitorAndStart.v2
                 catch (Exception ex)
                 {
                     Libmiroppb.Log($"Error starting '{filename}'. Message: {ex.Message}");
+                    try { ScriptOutputStore.AddLine(Id, $"Error starting '{filename}'. Message: {ex.Message}"); } catch { }
                     CompletedSuccess = false;
                 }
             }

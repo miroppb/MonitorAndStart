@@ -19,7 +19,8 @@ namespace MonitorAndStart.v2
 			InitializeComponent();
 			_addvm = new JobViewModel(vm, this);
 			_viewmodel = vm;
-			DataContext = _addvm;
+			Owner = WorkflowViewModel.WorkflowWindow;
+            DataContext = _addvm;
 
 			TxtVar1.AddHandler(MouseLeftButtonDownEvent, new MouseButtonEventHandler(TxtVar1_MouseLeftButtonDown), true);
 			TxtVar7.AddHandler(MouseLeftButtonDownEvent, new MouseButtonEventHandler(TxtVar7_MouseLeftButtonDown), true);

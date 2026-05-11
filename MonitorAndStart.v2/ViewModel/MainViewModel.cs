@@ -4,7 +4,9 @@ using miroppb;
 using MonitorAndStart.v2.Command;
 using MonitorAndStart.v2.Data;
 using MonitorAndStart.v2.Enums;
+using MonitorAndStart.v2.Helpers;
 using MonitorAndStart.v2.Models;
+using MonitorAndStart.v2.Web;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -16,7 +18,6 @@ using System.Timers;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
-using MonitorAndStart.v2.Web;
 
 namespace MonitorAndStart.v2.ViewModel
 {
@@ -31,12 +32,13 @@ namespace MonitorAndStart.v2.ViewModel
 		public DelegateCommand RunJob { get; }
 		public DelegateCommand EditWorkflow { get; }
 		public DelegateCommand ShowSettingsWindow { get; }
+		public DelegateCommand SendNotification { get; }
 
 		public TaskbarIcon tbi;
 
 		public event PropertyChangedEventHandler? PropertyChanged;
 
-		private static Window? MainWindow { get; set; }
+		public static MainWindow? MainWindow { get; set; }
 
 		private readonly ContextMenu _contextMenu;
 		private Timer? _executionTimer;
@@ -229,7 +231,7 @@ namespace MonitorAndStart.v2.ViewModel
 						Var6 = script.runOnce;
 						Var1Visible = Var2Visible = Var3Visible = Var4Visible = Var6Visible = Visibility.Visible;
 						Var5Visible = Var7Visible = Var8Visible = Visibility.Hidden;
-					}
+                    }
 					else if (SelectedJob is API api)
 					{
 						Var1Text = API.Vars[0];
@@ -254,11 +256,12 @@ namespace MonitorAndStart.v2.ViewModel
 					Var1Visible = Var2Visible = Var3Visible = Var4Visible = Var5Visible = Var6Visible = Var7Visible = Visibility.Collapsed;
 				}
 
-				RaisePropertyChanged();
+                UpdateScriptOutputDisplay();
+                RaisePropertyChanged();
 			}
 		}
 
-		public MainViewModel(IMainDataProvider mainDataProvider, INotificationProvider notificationProvider, Window mainWindow, bool ShowTbi)
+		public MainViewModel(IMainDataProvider mainDataProvider, INotificationProvider notificationProvider, MainWindow mainWindow, bool ShowTbi)
 		{
 			AutoUpdater.ApplicationExitEvent += AutoUpdater_ApplicationExitEvent;
 			_mainDataProvider = mainDataProvider;
@@ -269,6 +272,7 @@ namespace MonitorAndStart.v2.ViewModel
 			RunJob = new DelegateCommand(ExecuteRunCurrentJob, () => true);
 			EditWorkflow = new DelegateCommand(ExecuteEditWorkflow, () => true);
 			ShowSettingsWindow = new DelegateCommand(ExecuteShowSettingsWindow, () => true);
+            SendNotification = new DelegateCommand(ExecuteSendNotification, () => true);
 
             MainWindow = mainWindow;
 			_contextMenu = new ContextMenu();
@@ -299,6 +303,53 @@ namespace MonitorAndStart.v2.ViewModel
 			SetupTimer();
 			SetupUpdateTimer();
 			SetupCleanupTimer();
+
+			// Subscribe to script output events so UI can update live
+			try
+			{
+				ScriptOutputStore.LineAdded += ScriptOutputStore_LineAdded;
+			}
+			catch { }
+		}
+
+		private void ScriptOutputStore_LineAdded(int jobId, string line)
+		{
+			// Only update if the added line belongs to the currently selected job
+			if (SelectedJob == null) return;
+			if (SelectedJob.Id != jobId) return;
+
+			// Update ScriptOutput on UI thread
+			try
+			{
+				// Update the bound property first on the UI thread, then schedule scrolling
+				var dispatcher = MainWindow?.Dispatcher ?? Application.Current?.Dispatcher;
+				if (dispatcher != null)
+				{
+					dispatcher.Invoke(() =>
+					{
+						if (string.IsNullOrEmpty(ScriptOutput))
+							ScriptOutput = line;
+						else
+							ScriptOutput = ScriptOutput + "\r\n" + line;
+					});
+
+					// Schedule scrolling after layout/binding completes so caret/scroll isn't overridden
+					dispatcher.BeginInvoke(new Action(() =>
+					{
+						try
+						{
+							if (MainWindow?.ScriptOutputTextBox != null)
+							{
+								var tb = MainWindow.ScriptOutputTextBox;
+								tb.CaretIndex = tb.Text.Length;
+								tb.ScrollToEnd();
+							}
+						}
+						catch { }
+					}), DispatcherPriority.Background);
+				}
+			}
+			catch { }
 		}
 
 		private void SetupCleanupTimer()
@@ -406,7 +457,31 @@ namespace MonitorAndStart.v2.ViewModel
 			CurrentSettings = await _mainDataProvider.GetSettings();
 		}
 
-		private void UpdateIntervalInMinutes()
+        private async void ExecuteSendNotification(object obj)
+        {
+            if (CurrentSettings != null)
+            {
+                try
+                {
+                    await _notificationProvider.SendNotification(
+                        CurrentSettings!.NotificationEngine,
+                        CurrentSettings.APIChannel,
+                        "This is a test notification from Monitor And Start."
+                    );
+                    MessageBox.Show("Notification sent successfully.");
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Failed to send notification: {ex.Message}");
+                }
+            }
+            else
+            {
+                MessageBox.Show("Current settings not found. Please check your configuration.");
+            }
+        }
+
+        private void UpdateIntervalInMinutes()
 		{
 			switch (SelectedWorkflow!.SelectedInterval)
 			{
@@ -562,8 +637,6 @@ namespace MonitorAndStart.v2.ViewModel
 			}
 
 			workflow.IsRunning = true;
-			bool willRetry = false;
-			TimeSpan retryDelay = TimeSpan.FromMinutes(5);
 
 			try
 			{
@@ -601,11 +674,7 @@ namespace MonitorAndStart.v2.ViewModel
 					}
 				}
 
-				if (!workflow.CompletedSuccess)
-				{
-					willRetry = true;
-				}
-				else
+				if (workflow.CompletedSuccess)
 				{
 					workflow.UpdateTimes();
 					_mainDataProvider.UpdateWorkflow(workflow);
@@ -622,13 +691,6 @@ namespace MonitorAndStart.v2.ViewModel
 				{
 					_runningWorkflows.Remove(wfKey);
 				}
-			}
-
-			if (willRetry)
-			{
-				Libmiroppb.Log($"Retrying workflow {workflow.Name} in {retryDelay.TotalMinutes} minutes");
-				await Task.Delay(retryDelay);
-				await ExecuteWorkflowJobsAndUpdateTimes(workflow, force);
 			}
 		}
 
@@ -677,7 +739,7 @@ namespace MonitorAndStart.v2.ViewModel
 
 		private async void ExecuteAddNewJob(object a)
 		{
-			WorkflowWindow win = new(this);
+			WorkflowWindow win = new();
 			win.ShowDialog();
 			await LoadAsync();
 		}
@@ -692,7 +754,7 @@ namespace MonitorAndStart.v2.ViewModel
 		{
 			if (SelectedWorkflow != null)
 			{
-				WorkflowWindow WorkWin = new(this);
+				WorkflowWindow WorkWin = new();
 				WorkWin._viewmodel.CurrentWorkflow = SelectedWorkflow;
 				WorkWin.ShowDialog();
 				Workflow Current = SelectedWorkflow;
@@ -1171,5 +1233,47 @@ namespace MonitorAndStart.v2.ViewModel
 			}
 		}
 
-	}
+		private string _ScriptOutput = string.Empty;
+
+		public string ScriptOutput
+		{
+			get => _ScriptOutput;
+			set
+			{
+				_ScriptOutput = value;
+                RaisePropertyChanged();
+			}
+		}
+
+		private Visibility _ShowScriptOutput = Visibility.Collapsed;
+
+		public Visibility ShowScriptOutput
+		{
+			get => _ShowScriptOutput;
+			set
+			{
+				_ShowScriptOutput = value;
+				RaisePropertyChanged();
+			}
+		}
+
+        private void UpdateScriptOutputDisplay()
+        {
+            if (SelectedJob is Script script)
+            {
+                ShowScriptOutput = Visibility.Visible;
+                var lines = ScriptOutputStore.GetLines(script.Id);
+                ScriptOutput = string.Join("\r\n", lines);
+				MainWindow!.ScriptOutputTextBox.Focus();
+				MainWindow!.ScriptOutputTextBox.CaretIndex = MainWindow.ScriptOutputTextBox.Text.Length;
+				MainWindow.ScriptOutputTextBox.ScrollToEnd();
+            }
+            else
+            {
+                ShowScriptOutput = Visibility.Collapsed;
+                ScriptOutput = string.Empty;
+            }
+        }
+
+    }
 }
