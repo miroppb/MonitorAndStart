@@ -211,7 +211,7 @@ namespace MonitorAndStart.v2.Data
 						break;
 					case 3:
 						ScriptJson scj = JsonConvert.DeserializeObject<ScriptJson>(tempJob.Json)!;
-						result.Add(new Script(tempJob.Name, scj.filename, scj.parameters, scj.runasadmin, scj.runhidden, scj.runonce)
+						result.Add(new Script(tempJob.Name, scj.filename, scj.parameters, scj.runasadmin, scj.runhidden, scj.runonce, scj.timeoutseconds)
 						{
 							Id = tempJob.Id,
 							Enabled = tempJob.Enabled
@@ -258,7 +258,7 @@ namespace MonitorAndStart.v2.Data
 			}
 			else if (job is Script script)
 			{
-				ScriptJson js = new() { filename = script.filename, parameters = script.parameters, runasadmin = script.runAsAdmin, runhidden = script.runHidden, runonce = script.runOnce };
+				ScriptJson js = new() { filename = script.filename, parameters = script.parameters, runasadmin = script.runAsAdmin, runhidden = script.runHidden, runonce = script.runOnce, timeoutseconds = script.timeoutSeconds };
 				tempJob.Json = JsonConvert.SerializeObject(js);
 			}
 			else if (job is API api)

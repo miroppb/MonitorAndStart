@@ -20,7 +20,7 @@ namespace MonitorAndStart.v2.ViewModel
 		public DelegateCommand UpCommand { get; }
 		public DelegateCommand DownCommand { get; }
 		public DelegateCommand CloseCommand { get; }
-		public static WorkflowWindow WorkflowWindow;
+		public static WorkflowWindow? WorkflowWindow;
 
 		public bool Editing = false;
 

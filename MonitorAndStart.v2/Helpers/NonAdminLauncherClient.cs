@@ -46,7 +46,11 @@ namespace MonitorAndStart.v2.Helpers
             string? ack;
             try
             {
-                ack = await sr.ReadLineAsync(cts.Token);
+                var ackTask = sr.ReadLineAsync();
+                var completed = await Task.WhenAny(ackTask, Task.Delay(Timeout.Infinite, cts.Token));
+                if (completed != ackTask)
+                    throw new OperationCanceledException(cts.Token);
+                ack = await ackTask;
             }
             catch (OperationCanceledException)
             {
@@ -57,6 +61,26 @@ namespace MonitorAndStart.v2.Helpers
             if (string.IsNullOrWhiteSpace(ack))
                 return false;
 
+            // If the caller cancels, notify the server to kill the launched process (best-effort)
+            using var killRegistration = cancellationToken.Register(() =>
+            {
+                try
+                {
+                    var ctrl = JsonSerializer.Serialize(new { Command = "kill" });
+                    // Fire-and-forget the write so we don't block inside the registration callback
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            await sw.WriteLineAsync(ctrl);
+                            await sw.FlushAsync();
+                        }
+                        catch { }
+                    });
+                }
+                catch { }
+            });
+
             // (Optional) You can parse the ACK if you want to extract PID or status
             // var ackMsg = JsonSerializer.Deserialize<StreamMessage>(ack);
 
@@ -66,7 +90,21 @@ namespace MonitorAndStart.v2.Helpers
             // Stream output until we get exit message
             while (true)
             {
-                string? line = await sr.ReadLineAsync();
+                string? line;
+                try
+                {
+                    var readTask = sr.ReadLineAsync();
+                    var completed = await Task.WhenAny(readTask, Task.Delay(Timeout.Infinite, cancellationToken));
+                    if (completed != readTask)
+                        throw new OperationCanceledException(cancellationToken);
+                    line = await readTask;
+                }
+                catch (OperationCanceledException)
+                {
+                    // Cancellation requested (timeout or external)
+                    return false;
+                }
+
                 if (line == null) break;
 
                 try

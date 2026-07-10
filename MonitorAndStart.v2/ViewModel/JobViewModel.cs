@@ -68,7 +68,8 @@ namespace MonitorAndStart.v2.ViewModel
 						Var3 = sc!.runAsAdmin;
 						Var4 = sc!.runHidden;
 						Var6 = sc!.runOnce;
-						break;
+                        Var7 = sc!.timeoutSeconds.ToString();
+                        break;
 					case 4:
 						API? a = vm.SelectedJob as API;
 						Var1 = a!.url;
@@ -147,8 +148,9 @@ namespace MonitorAndStart.v2.ViewModel
 						Var3Text = Script.Vars[2];
 						Var4Text = Script.Vars[3];
 						Var6Text = Script.Vars[4];
-						Var1Visible = Var2Visible = Var3Visible = Var4Visible = Var6Visible = Visibility.Visible;
-						Var5Visible = Var7Visible = Var8Visible = Visibility.Hidden;
+						Var7Text = Script.Vars[5];
+						Var1Visible = Var2Visible = Var3Visible = Var4Visible = Var6Visible = Var7Visible = Visibility.Visible;
+						Var5Visible = Var8Visible = Visibility.Hidden;
 						break;
 					case 4:
 						//api
@@ -209,7 +211,8 @@ namespace MonitorAndStart.v2.ViewModel
 							Var3 = (SelectedJob as Script)!.runAsAdmin;
 							Var4 = (SelectedJob as Script)!.runHidden;
 							Var6 = (SelectedJob as Script)!.runOnce;
-							break;
+                            Var7 = (SelectedJob as Script)!.timeoutSeconds.ToString();
+                            break;
 						case 4:
 							Var1 = (SelectedJob as API)!.url;
 							Var2 = (SelectedJob as API)!.cookies;
@@ -249,7 +252,7 @@ namespace MonitorAndStart.v2.ViewModel
 							break;
 						case 3:
 							Script scr = (SelectedJob as Script)!;
-							changed = SelectedJob.Name != Name || Var1 != scr.filename || Var2 != scr.parameters || Var3 != scr.runAsAdmin || Var4 != scr.runHidden || Var6 != scr.runOnce;
+							changed = SelectedJob.Name != Name || Var1 != scr.filename || Var2 != scr.parameters || Var3 != scr.runAsAdmin || Var4 != scr.runHidden || Var6 != scr.runOnce || Var7 != scr.timeoutSeconds.ToString();
 							break;
 						case 4:
 							API api = (SelectedJob as API)!;
@@ -280,7 +283,7 @@ namespace MonitorAndStart.v2.ViewModel
 								obj = new Stuck(Name, Var1, int.Parse(Var2));
 								break;
 							case 3:
-								obj = new Script(Name, Var1, Var2, Var3, Var4, Var6);
+								obj = new Script(Name, Var1, Var2, Var3, Var4, Var6, int.Parse(Var7));
 								break;
 							case 4:
 								obj = new API(Name, Var1, Var2, Var7, Var3);
@@ -318,7 +321,7 @@ namespace MonitorAndStart.v2.ViewModel
 									obj = new Stuck(Name, Var1, int.Parse(Var2));
 									break;
 								case 3:
-									obj = new Script(Name, Var1, Var2, Var3, Var4, Var6);
+									obj = new Script(Name, Var1, Var2, Var3, Var4, Var6, int.Parse(Var7));
 									break;
 								case 4:
 									obj = new API(Name, Var1, Var2, Var7, Var3);
@@ -362,7 +365,8 @@ namespace MonitorAndStart.v2.ViewModel
 						obj = new Stuck(Name, Var1, int.Parse(Var2));
 						break;
 					case 3:
-						obj = new Script(Name, Var1, Var2, Var3, Var4, Var6);
+						if (string.IsNullOrEmpty(Var7)) Var7 = "0";
+                        obj = new Script(Name, Var1, Var2, Var3, Var4, Var6, int.Parse(Var7));
 						break;
 					case 4:
 						obj = new API(Name, Var1, Var2, Var7, Var3);

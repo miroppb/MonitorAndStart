@@ -28,6 +28,7 @@
 		public bool runasadmin;
 		public bool runhidden;
 		public bool runonce;
+		public int timeoutseconds;
 	}
 
 	class APIJson

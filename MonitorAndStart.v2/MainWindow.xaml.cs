@@ -22,7 +22,7 @@ namespace MonitorAndStart.v2
         public MainWindow()
         {
             InitializeComponent();
-            Libmiroppb.ConfigureLogger(Secrets.LogHostName, Secrets.LogPort, "MonitorAndStart2", Assembly.GetEntryAssembly()!.GetName().Version?.ToString());
+            Libmiroppb.ConfigureLogger(Secrets.LogHostName, "MonitorAndStart2", Assembly.GetEntryAssembly()!.GetName().Version?.ToString());
             Libmiroppb.Log($"Welcome to Monitor and Start 2. v{Assembly.GetEntryAssembly()!.GetName().Version}");
             Title = $"Monitor and Start 2 v.{Assembly.GetEntryAssembly()!.GetName().Version}";
             bool ShowTbi = true;
@@ -39,6 +39,12 @@ namespace MonitorAndStart.v2
             TxtVar1.AddHandler(MouseLeftButtonDownEvent, new MouseButtonEventHandler(TxtVar1_MouseLeftButtonDown), true);
             _viewModel.ClosingRequest += (sender, e) => Close();
             StateChanged += MainWindow_StateChanged;
+            _viewModel.ScriptOutputShown += (sender, e) =>
+            {
+                ScriptOutputTextBox.Focus();
+                ScriptOutputTextBox.CaretIndex = ScriptOutputTextBox.Text.Length;
+                ScriptOutputTextBox.ScrollToEnd();
+            };
         }
 
         private async void MainWindow_ContentRendered(object? sender, EventArgs e)

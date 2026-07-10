@@ -15,10 +15,11 @@ namespace MonitorAndStart.v2
         public bool runAsAdmin;
         public bool runHidden;
         public bool runOnce;
+        public int timeoutSeconds; // 0 = ignore
         bool alreadyRan;
         bool IsActuallyRunning; // separate from IsRunning to handle the case where the process is still running but we don't want to start another instance
 
-        public Script(string _Name, string _Filename, string _Parameters, bool _RunAsAdmin, bool _RunHidden, bool _RunOnce)
+        public Script(string _Name, string _Filename, string _Parameters, bool _RunAsAdmin, bool _RunHidden, bool _RunOnce, int _TimeoutSeconds)
         {
             Name = _Name;
             filename = _Filename;
@@ -26,21 +27,28 @@ namespace MonitorAndStart.v2
             runAsAdmin = _RunAsAdmin;
             runHidden = _RunHidden;
             runOnce = _RunOnce;
+            timeoutSeconds = _TimeoutSeconds;
         }
+
         public override int TypeOfJob => 3;
 
-        public static List<string> Vars => ["Filename", "Parameters", "Run as Admin", "Run Hidden", "Run Once"];
+        public static List<string> Vars => ["Filename", "Parameters", "Run as Admin", "Run Hidden", "Run Once", "Timeout"];
 
         public override async Task ExecuteJob(bool force)
         {
             if (ShouldRun(force))
             {
                 IsActuallyRunning = true;
+                IsRunning = true;
                 CompletedSuccess = false;
                 ProcessWindowStyle ws = runHidden ? ProcessWindowStyle.Minimized : ProcessWindowStyle.Normal;
 
                 if (filename.Contains("python.exe") && !parameters.Contains("-u "))
                     parameters = "-u " + parameters; //force unbuffered for python scripts to get real-time output
+
+                // Create a cancellation token source for the optional timeout. If timeoutSeconds == 0, use CancellationToken.None
+                using var timeoutCts = timeoutSeconds > 0 ? new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds)) : null;
+                var ct = timeoutCts?.Token ?? System.Threading.CancellationToken.None;
 
                 try
                 {
@@ -62,8 +70,21 @@ namespace MonitorAndStart.v2
                             using Process p = Process.Start(psi)!;
                             Libmiroppb.Log($"'{psi.FileName}' started as admin with arguments '{psi.Arguments}'");
                             try { ScriptOutputStore.AddLine(Id, $"'{psi.FileName}' started as admin with arguments '{psi.Arguments}'"); } catch { }
-                            await Task.Run(() => p.WaitForExit()); // async wait
-                            CompletedSuccess = true;
+                            try
+                            {
+                                // Wait for exit or cancellation
+                                await p.WaitForExitAsync(ct);
+                                CompletedSuccess = true;
+                            }
+                            catch (OperationCanceledException)
+                            {
+                                // Timeout occurred - attempt to kill process
+                                Libmiroppb.Log($"Timeout reached while waiting for '{filename}'. Attempting to kill process...");
+                                try { p.Kill(entireProcessTree: true); } catch { }
+                                try { await p.WaitForExitAsync(); } catch { }
+                                CompletedSuccess = false;
+                                try { ScriptOutputStore.AddLine(Id, $"Timeout reached while waiting for '{filename}'. Process killed."); } catch { }
+                            }
                         }
                         catch (Exception ex)
                         {
@@ -87,12 +108,19 @@ namespace MonitorAndStart.v2
                                     // Log to central logger and store recent script output in memory for UI
                                     Libmiroppb.Log(line);
                                     try { ScriptOutputStore.AddLine(Id, line); } catch { }
-                                }
+                                },
+                                ct
                             );
 
                             CompletedSuccess = success;
                             Libmiroppb.Log($"'{filename}' finished with success={success}");
                             try { ScriptOutputStore.AddLine(Id, $"'{filename}' finished with success={success}"); } catch { }
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            Libmiroppb.Log($"Timeout reached while waiting for non-admin launch of '{filename}'.");
+                            try { ScriptOutputStore.AddLine(Id, $"Timeout reached while waiting for non-admin launch of '{filename}'."); } catch { }
+                            CompletedSuccess = false;
                         }
                         catch (Exception ex)
                         {
@@ -108,12 +136,19 @@ namespace MonitorAndStart.v2
                     try { ScriptOutputStore.AddLine(Id, $"Error starting '{filename}'. Message: {ex.Message}"); } catch { }
                     CompletedSuccess = false;
                 }
+                finally
+                {
+                    IsActuallyRunning = false;
+                    IsRunning = false;
+                    alreadyRan = true;
+                }
             }
 
             if (!Enabled)
                 CompletedSuccess = true;
             alreadyRan = true;
             IsActuallyRunning = false;
+            IsRunning = false;
         }
 
         private bool ShouldRun(bool ForceRun)

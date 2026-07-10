@@ -229,8 +229,10 @@ namespace MonitorAndStart.v2.ViewModel
 						Var4 = script.runHidden;
 						Var6Text = Script.Vars[4];
 						Var6 = script.runOnce;
-						Var1Visible = Var2Visible = Var3Visible = Var4Visible = Var6Visible = Visibility.Visible;
-						Var5Visible = Var7Visible = Var8Visible = Visibility.Hidden;
+						Var7Text = Script.Vars[5];
+						Var7 = script.timeoutSeconds.ToString();
+                        Var1Visible = Var2Visible = Var3Visible = Var4Visible = Var6Visible = Var7Visible = Visibility.Visible;
+						Var5Visible = Var8Visible = Visibility.Hidden;
                     }
 					else if (SelectedJob is API api)
 					{
@@ -1024,6 +1026,8 @@ namespace MonitorAndStart.v2.ViewModel
 				_Var7 = value;
 				if (SelectedJob is API)
 					(SelectedJob as API)!.output = Var7;
+				else if (SelectedJob is Script)
+					(SelectedJob as Script)!.timeoutSeconds = int.Parse(Var7);
 
 				RaisePropertyChanged();
 			}
@@ -1257,6 +1261,8 @@ namespace MonitorAndStart.v2.ViewModel
 			}
 		}
 
+		public event EventHandler? ScriptOutputShown;
+
         private void UpdateScriptOutputDisplay()
         {
             if (SelectedJob is Script script)
@@ -1264,9 +1270,20 @@ namespace MonitorAndStart.v2.ViewModel
                 ShowScriptOutput = Visibility.Visible;
                 var lines = ScriptOutputStore.GetLines(script.Id);
                 ScriptOutput = string.Join("\r\n", lines);
-				MainWindow!.ScriptOutputTextBox.Focus();
-				MainWindow!.ScriptOutputTextBox.CaretIndex = MainWindow.ScriptOutputTextBox.Text.Length;
-				MainWindow.ScriptOutputTextBox.ScrollToEnd();
+				// Raise event after layout/binding so UI has applied the new ScriptOutput
+				try
+				{
+					var dispatcher = MainWindow?.Dispatcher ?? System.Windows.Application.Current?.Dispatcher;
+					if (dispatcher != null)
+					{
+						dispatcher.BeginInvoke(new Action(() => ScriptOutputShown?.Invoke(this, EventArgs.Empty)), System.Windows.Threading.DispatcherPriority.Background);
+					}
+					else
+					{
+						ScriptOutputShown?.Invoke(this, EventArgs.Empty);
+					}
+				}
+				catch { }
             }
             else
             {
