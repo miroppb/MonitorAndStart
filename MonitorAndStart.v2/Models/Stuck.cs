@@ -41,7 +41,7 @@ namespace MonitorAndStart.v2
 						}
 						catch (Exception ex)
 						{
-							Libmiroppb.Log($"Error deleting file: {Filename}, message: {ex.Message}");
+							Libmiroppb.Log(ex, $"Error deleting file: {Filename}");
 							CompletedSuccess = false;
 							return Task.CompletedTask;
 						}

@@ -76,10 +76,10 @@ namespace MonitorAndStart.v2
                                 await p.WaitForExitAsync(ct);
                                 CompletedSuccess = true;
                             }
-                            catch (OperationCanceledException)
+                            catch (OperationCanceledException ex)
                             {
                                 // Timeout occurred - attempt to kill process
-                                Libmiroppb.Log($"Timeout reached while waiting for '{filename}'. Attempting to kill process...");
+                                Libmiroppb.Log(ex, $"Timeout reached while waiting for '{filename}'. Attempting to kill process...");
                                 try { p.Kill(entireProcessTree: true); } catch { }
                                 try { await p.WaitForExitAsync(); } catch { }
                                 CompletedSuccess = false;
@@ -88,7 +88,7 @@ namespace MonitorAndStart.v2
                         }
                         catch (Exception ex)
                         {
-                            Libmiroppb.Log($"Admin launch failed: {ex.Message}");
+                            Libmiroppb.Log(ex, $"Admin launch failed");
                             try { ScriptOutputStore.AddLine(Id, $"Admin launch failed: {ex.Message}"); } catch { }
                             CompletedSuccess = false;
                         }
@@ -124,7 +124,7 @@ namespace MonitorAndStart.v2
                         }
                         catch (Exception ex)
                         {
-                            Libmiroppb.Log($"Non-admin launch failed for '{filename}'. Message: {ex.Message}");
+                            Libmiroppb.Log(ex, $"Non-admin launch failed for '{filename}'");
                             try { ScriptOutputStore.AddLine(Id, $"Non-admin launch failed for '{filename}'. Message: {ex.Message}"); } catch { }
                             CompletedSuccess = false;
                         }
@@ -132,7 +132,7 @@ namespace MonitorAndStart.v2
                 }
                 catch (Exception ex)
                 {
-                    Libmiroppb.Log($"Error starting '{filename}'. Message: {ex.Message}");
+                    Libmiroppb.Log(ex, $"Error starting '{filename}'");
                     try { ScriptOutputStore.AddLine(Id, $"Error starting '{filename}'. Message: {ex.Message}"); } catch { }
                     CompletedSuccess = false;
                 }

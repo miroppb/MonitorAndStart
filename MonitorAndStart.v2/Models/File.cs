@@ -122,7 +122,7 @@ namespace MonitorAndStart.v2
             }
             catch (Exception ex)
             {
-                Libmiroppb.Log($"Error starting '{Path.GetFileName(filename)}'. Message: {ex.Message}");
+                Libmiroppb.Log(ex, $"Error starting '{Path.GetFileName(filename)}'");
                 CompletedSuccess = false;
             }
             return;
@@ -155,7 +155,7 @@ namespace MonitorAndStart.v2
         //    }
         //    catch (Exception ex)
         //    {
-        //        Libmiroppb.Log($"Error starting '{Path.GetFileName(filename)}'. Message: {ex.Message}");
+        //        Libmiroppb.Log(ex, $"Error starting '{Path.GetFileName(filename)}'");
         //        CompletedSuccess = false;
         //    }
         //    return Task.CompletedTask;
@@ -182,7 +182,7 @@ namespace MonitorAndStart.v2
 					}
 				}
 			}
-			catch (Exception ex) { Libmiroppb.Log("Error: " + ex.Message); }
+			catch (Exception ex) { Libmiroppb.Log(ex, "Error"); }
 			Libmiroppb.Log("Returning: " + isRunning.ToString());
 			return isRunning;
 		}

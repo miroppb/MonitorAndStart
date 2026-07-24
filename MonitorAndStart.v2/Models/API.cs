@@ -95,7 +95,7 @@ namespace MonitorAndStart.v2.Models
 					return;
 				}
 				catch (Exception ex) {
-					Libmiroppb.Log($"Error: {ex.Message}");
+					Libmiroppb.Log(ex, $"Error");
 					CompletedSuccess = false;
                     if (NotifyOnFailureButComplete)
                     {

@@ -35,7 +35,7 @@ namespace MonitorAndStart.v2
 						sc.Stop();
 						sc.WaitForStatus(ServiceControllerStatus.Stopped);
 					}
-					catch (Exception ex) { Libmiroppb.Log($"Failed to stop: {ex.Message}"); }
+					catch (Exception ex) { Libmiroppb.Log(ex, $"Failed to stop"); }
 
 					try
 					{
@@ -47,17 +47,17 @@ namespace MonitorAndStart.v2
 					}
 					catch (Exception ex)
 					{
-						Libmiroppb.Log($"Failed to restart: {ex.Message}");
+						Libmiroppb.Log(ex, $"Failed to restart");
 						CompletedSuccess = false;
 						return Task.CompletedTask;
 					}
 				}
-				catch
-				{
-					Libmiroppb.Log($"Restarting {ServiceName} Failed");
-					CompletedSuccess = false;
-					return Task.CompletedTask;
-				}
+				catch (Exception ex)
+                {
+                    Libmiroppb.Log(ex, $"Failed to restart {ServiceName}");
+                    CompletedSuccess = false;
+                    return Task.CompletedTask;
+                }
 			}
 			CompletedSuccess = true;
 			return Task.CompletedTask;

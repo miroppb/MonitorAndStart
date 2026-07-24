@@ -526,7 +526,7 @@ namespace MonitorAndStart.v2.ViewModel
 				}
 				catch (Exception ex)
 				{
-					Libmiroppb.Log($"Failed to start web server: {ex.Message}");
+					Libmiroppb.Log(ex, $"Failed to start web server");
 				}
 			}
         }
@@ -613,7 +613,7 @@ namespace MonitorAndStart.v2.ViewModel
                         _ = ExecuteWorkflowJobsAndUpdateTimes(workflow, true);
                     }
 				}
-				catch (Exception ex) { Libmiroppb.Log($"Error while executing job: {ex.Message}"); }
+				catch (Exception ex) { Libmiroppb.Log(ex, $"Error while executing job"); }
 			}
 		}
 
@@ -672,7 +672,7 @@ namespace MonitorAndStart.v2.ViewModel
 					}
 					catch (Exception ex)
 					{
-						Libmiroppb.Log($"Notification failed: {ex.Message}");
+						Libmiroppb.Log(ex, $"Notification failed");
 					}
 				}
 
@@ -684,7 +684,7 @@ namespace MonitorAndStart.v2.ViewModel
 			}
 			catch (Exception ex)
 			{
-				Libmiroppb.Log($"Error while executing workflow {workflow.Name}: {ex.Message}");
+				Libmiroppb.Log(ex, $"Error while executing workflow {workflow.Name}");
 			}
 			finally
 			{

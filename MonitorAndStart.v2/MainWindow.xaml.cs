@@ -120,7 +120,7 @@ namespace MonitorAndStart.v2
             }
             catch (Exception ex)
             {
-                Libmiroppb.Log($"WorkflowRunButton_Click error: {ex.Message}");
+                Libmiroppb.Log(ex, $"WorkflowRunButton_Click error");
             }
         }
 
@@ -145,7 +145,7 @@ namespace MonitorAndStart.v2
             }
             catch (Exception ex)
             {
-                Libmiroppb.Log($"JobRunButton_Click error: {ex.Message}");
+                Libmiroppb.Log(ex, $"JobRunButton_Click error");
             }
         }
 
