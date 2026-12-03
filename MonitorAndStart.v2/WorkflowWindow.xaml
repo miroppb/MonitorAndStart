@@ -120,7 +120,7 @@
         <!-- CheckBox style: keep system look but ensure proper foreground and hit area -->
         <Style TargetType="CheckBox">
             <Setter Property="Foreground" Value="{StaticResource ForegroundBrush}" />
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Background" Value="White" />
             <Setter Property="Padding" Value="2" />
             <Setter Property="HorizontalAlignment" Value="Left" />
         </Style>

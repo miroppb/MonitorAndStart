@@ -566,7 +566,7 @@ namespace MonitorAndStart.v2.ViewModel
 
 		internal async Task LoadAsync()
 		{
-			if (Workflows.Any())
+			if (Workflows.Count != 0)
 				Workflows.Clear();
 			if (AllJobs.Count != 0)
 				AllJobs.Clear();

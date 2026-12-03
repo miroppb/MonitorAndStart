@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Monitor & Start — Control</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <style>
+        body {
+            padding: 1rem 1rem 4rem;
+            background: #0e0f13;
+            color: #eaeaf0;
+        }
+
+        /* masonry */
+        .masonry {
+            column-gap: 1rem;
+        }
+
+        .masonry-item {
+            display: inline-block;
+            width: 100%;
+            margin-bottom: 1rem;
+            break-inside: avoid;
+        }
+
+        @media (max-width: 768px) {
+            .masonry {
+                column-count: 1;
+            }
+        }
+
+        @media (min-width: 769px) {
+            .masonry {
+                column-count: 2;
+            }
+        }
+
+        @media (min-width: 1200px) {
+            .masonry {
+                column-count: 3;
+            }
+        }
+
+        /* cards */
+        .card {
+            background: #1a1d26;
+            border: 1px solid #2a2f3a;
+            color: #f1f1f6;
+        }
+
+        .card.opacity-50 {
+            opacity: .55;
+        }
+
+        .card .text-muted {
+            color: #a8adb8 !important;
+        }
+
+        /* job rows */
+        .job-row {
+            background: #232735;
+            padding: .45rem .6rem;
+            border-radius: .4rem;
+        }
+
+            .job-row.disabled {
+                opacity: .45;
+            }
+
+        /* headings */
+        h4, h5 {
+            color: #ffffff;
+        }
+
+        /* buttons tweak */
+        .btn-outline-warning {
+            color: #ffcc66;
+            border-color: #ffcc66;
+        }
+
+            .btn-outline-warning:hover {
+                background: #ffcc66;
+                color: #000;
+            }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+        <div class="d-flex mb-3 align-items-center">
+            <h4 class="me-auto">Monitor & Start</h4>
+            <button id="refreshBtn" class="btn btn-sm btn-outline-light">Refresh</button>
+        </div>
+
+        <div id="workflows" class="masonry"></div>
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        const api = {
+            workflows: '/api/workflows',
+            runWorkflow: id => `/api/workflows/${id}/run`,
+            runJob: id => `/api/jobs/${id}/run`,
+            enableWorkflow: id => `/api/workflows/${id}/enable`,
+            disableWorkflow: id => `/api/workflows/${id}/disable`,
+            enableJob: id => `/api/jobs/${id}/enable`,
+            disableJob: id => `/api/jobs/${id}/disable`
+        };
+
+        function formatDate(value) {
+            if (!value) return '—';
+            const d = new Date(value);
+            if (isNaN(d)) return '—';
+            return d.toLocaleString();
+        }
+
+
+        const esc = s =>
+            String(s ?? '').replace(/[&<>"']/g, m =>
+                ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])
+            );
+
+        async function fetchWorkflows() {
+            const res = await fetch(api.workflows, { cache: 'no-store' });
+            const data = await res.json();
+            renderWorkflows(data);
+        }
+
+        function renderWorkflows(data) {
+            const root = $('#workflows').empty();
+
+            data.forEach(w => {
+                const wfEnabled = !!w.enabled;
+                const workflowStatus = w.isRunning
+                    ? '<span class="badge bg-info mt-1">Running</span>'
+                    : w.runStatus ? `<span class="badge ${w.runStatus.startsWith('Failed') ? 'bg-danger' : 'bg-secondary'} mt-1">${esc(w.runStatus)}</span>` : '';
+                const jobs = Array.isArray(w.jobs) ? w.jobs : [];
+
+                const jobsHtml = jobs.map(j => {
+                    const jEnabled = !!j.enabled;
+                    const jobStatus = j.isRunning
+                        ? '<span class="badge bg-info">Running</span>'
+                        : j.runStatus ? `<span class="badge ${j.runStatus.startsWith('Failed') ? 'bg-danger' : 'bg-secondary'}">${esc(j.runStatus)}</span>` : '';
+                    return `
+                <div class="job-row d-flex align-items-center mb-2 ${jEnabled ? '' : 'disabled'}">
+                    <div class="flex-grow-1">
+                        <strong>${esc(j.name)}</strong>
+                        ${jEnabled ? '' : '<span class="badge bg-secondary ms-2">disabled</span>'}
+                        ${jobStatus ? `<div class="small mt-1">${jobStatus}</div>` : ''}
+                    </div>
+
+                    <div class="btn-group btn-group-sm">
+                        <button class="btn btn-success"
+                            ${jEnabled && wfEnabled && !j.isRunning ? '' : 'disabled'}
+                            data-jobrun="${j.id}"
+                            data-jobname="${esc(j.name)}">
+                            ${j.isRunning ? 'Running...' : 'Run'}
+                        </button>
+
+                        <button class="btn btn-outline-warning"
+                            data-jobtoggle="${j.id}"
+                            data-enabled="${jEnabled}"
+                            data-jobname="${esc(j.name)}">
+                            ${jEnabled ? 'Disable' : 'Enable'}
+                        </button>
+                    </div>
+                </div>`;
+                }).join('');
+
+                root.append(`
+            <div class="masonry-item">
+                <div class="card ${wfEnabled ? '' : 'opacity-50'}">
+                    <div class="card-body">
+                        <div class="d-flex mb-2 align-items-center">
+                            <div class="me-auto">
+                                <h5 class="mb-1">${esc(w.name)}</h5>
+
+                                    <div class="small text-muted">
+                                        <div>
+                                            <strong>Last run:</strong>
+                                            <span class="text-light">${formatDate(w.lastRun)}</span>
+                                        </div>
+                                        <div>
+                                            <strong>Next run:</strong>
+                                            <span class="text-info">${formatDate(w.nextTimeToRun)}</span>
+                                        </div>
+                                    </div>
+
+                                    ${wfEnabled ? '' : '<span class="badge bg-secondary mt-1">disabled</span>'}
+                                    ${workflowStatus}
+                            </div>
+
+                            <div class="btn-group btn-group-sm">
+                                <button class="btn btn-primary"
+                                    ${wfEnabled && !w.isRunning ? '' : 'disabled'}
+                                    data-workrun="${w.id}"
+                                    data-workname="${esc(w.name)}">
+                                    ${w.isRunning ? 'Running...' : 'Run'}
+                                </button>
+
+                                <button class="btn btn-outline-warning"
+                                    data-worktoggle="${w.id}"
+                                    data-enabled="${wfEnabled}"
+                                    data-workname="${esc(w.name)}">
+                                    ${wfEnabled ? 'Disable' : 'Enable'}
+                                </button>
+                            </div>
+                        </div>
+
+                        ${jobsHtml}
+                    </div>
+                </div>
+            </div>
+            `);
+            });
+        }
+
+        /* ---------- POST helper ---------- */
+        async function post(url) {
+            const response = await fetch(url, { method: 'POST' });
+            if (!response.ok) {
+                const details = await response.text();
+                throw new Error(details || `Request failed (${response.status})`);
+            }
+            await fetchWorkflows();
+        }
+
+        /* ---------- confirmations ---------- */
+
+        $(document).on('click', '[data-workrun]', e => {
+            const button = e.currentTarget;
+            const name = button.dataset.workname;
+            if (confirm(`Run workflow "${name}"?`))
+                post(api.runWorkflow(button.dataset.workrun)).catch(error => alert(error.message));
+        });
+
+        $(document).on('click', '[data-jobrun]', e => {
+            const button = e.currentTarget;
+            const name = button.dataset.jobname;
+            if (confirm(`Run job "${name}"?`))
+                post(api.runJob(button.dataset.jobrun)).catch(error => alert(error.message));
+        });
+
+        $(document).on('click', '[data-worktoggle]', e => {
+            const button = e.currentTarget;
+            const id = button.dataset.worktoggle;
+            const enabled = button.dataset.enabled === 'true';
+            const name = button.dataset.workname;
+            if (confirm(`${enabled ? 'Disable' : 'Enable'} workflow "${name}"?`)) {
+                post(enabled ? api.disableWorkflow(id) : api.enableWorkflow(id))
+                    .catch(error => alert(error.message));
+            }
+        });
+
+        $(document).on('click', '[data-jobtoggle]', e => {
+            const button = e.currentTarget;
+            const id = button.dataset.jobtoggle;
+            const enabled = button.dataset.enabled === 'true';
+            const name = button.dataset.jobname;
+            if (confirm(`${enabled ? 'Disable' : 'Enable'} job "${name}"?`)) {
+                post(enabled ? api.disableJob(id) : api.enableJob(id))
+                    .catch(error => alert(error.message));
+            }
+        });
+
+        $('#refreshBtn').on('click', fetchWorkflows);
+
+        fetchWorkflows();
+        setInterval(fetchWorkflows, 10000);
+    </script>
+
+</body>
+</html>
